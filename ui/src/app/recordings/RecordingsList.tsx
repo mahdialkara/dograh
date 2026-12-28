@@ -220,7 +220,7 @@ export default function RecordingsList({ refreshKey }: { refreshKey?: number }) 
                             >
                                 <div className="flex items-center gap-4 flex-1 min-w-0">
                                     <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
-                                        <AudioLines className="w-5 h-5 text-primary" />
+                                        <AudioLines className="w-5 h-5 text-cta-ink" />
                                     </div>
                                     <div className="flex-1 min-w-0">
                                         {/* Recording ID (editable) */}

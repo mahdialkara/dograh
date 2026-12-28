@@ -50,7 +50,7 @@ export function ModelSetupModal({ open, reconnect, onConnected, onDone, onCancel
 
             {connected ? <div role="status" className="space-y-4 rounded-lg border p-5">
                 <div className="flex items-start gap-3">
-                    <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+                    <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-cta-ink" />
                     <div>
                         <p className="font-medium">Dograh models connected</p>
                         <p className="mt-1 text-sm text-muted-foreground">Dograh models and the agent builder are ready to use.</p>

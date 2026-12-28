@@ -471,7 +471,7 @@ export default function BillingPage() {
                                                     <TableCell>
                                                         {entry.workflow_run_id ? (
                                                             runHref ? (
-                                                                <Link className="font-medium text-primary hover:underline" href={runHref}>
+                                                                <Link className="font-medium text-cta-ink hover:underline" href={runHref}>
                                                                     #{entry.workflow_run_id}
                                                                 </Link>
                                                             ) : (

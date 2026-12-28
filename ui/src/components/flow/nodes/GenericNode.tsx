@@ -441,7 +441,7 @@ function TriggerWebhookUrls({ endpoints }: { endpoints: TriggerEndpoints }) {
                 <Link
                     href="/api-keys"
                     target="_blank"
-                    className="text-primary underline hover:no-underline"
+                    className="text-cta-ink underline hover:no-underline"
                 >
                     Get your API key
                 </Link>

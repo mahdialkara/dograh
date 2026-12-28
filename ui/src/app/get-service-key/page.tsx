@@ -35,9 +35,9 @@ function ServiceKeySteps({ step, complete = false }: { step: number; complete?: 
             const done = complete || number < step;
             return <li key={label} aria-current={!complete && number === step ? 'step' : undefined}
                 className={cn('flex items-center gap-2 border-t-2 pt-3 text-xs',
-                    number <= step ? 'border-cta text-foreground' : 'border-border text-muted-foreground')}>
+                    number <= step ? 'border-cta-ink text-foreground' : 'border-border text-muted-foreground')}>
                 <span className={cn('flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-medium',
-                    done ? 'bg-cta/15 text-cta' : number === step ? 'bg-foreground text-background' : 'bg-muted')}>
+                    done ? 'bg-cta/15 text-cta-ink' : number === step ? 'bg-foreground text-background' : 'bg-muted')}>
                     {done ? <Check className="size-3" aria-hidden /> : number}
                 </span>
                 <span>{label}</span>
@@ -51,7 +51,7 @@ function ServiceKeyHeading({ title, description, icon: Icon = KeyRound, success 
 }) {
     return <div className="space-y-4">
         <span className={cn('flex size-11 items-center justify-center rounded-xl',
-            success ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-cta/10 text-cta')}>
+            success ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-cta/10 text-cta-ink')}>
             <Icon className="size-5" aria-hidden />
         </span>
         <div className="space-y-2">

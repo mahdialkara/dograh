@@ -86,7 +86,7 @@ export function LoginForm({ signupEnabled }: { signupEnabled: boolean }) {
       {signupEnabled && (
         <p className="text-center text-sm text-muted-foreground">
           Don&apos;t have an account?{" "}
-          <Link href="/auth/signup" className="text-primary underline-offset-4 hover:underline">
+          <Link href="/auth/signup" className="text-cta-ink underline-offset-4 hover:underline">
             Sign up
           </Link>
         </p>

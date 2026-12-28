@@ -47,86 +47,93 @@
   --radius-xl: calc(var(--radius) + 4px);
   --color-cta: var(--cta);
   --color-cta-foreground: var(--cta-foreground);
+  --color-cta-ink: var(--cta-ink);
 }
 
 :root {
   --radius: 0.625rem;
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --card-foreground: oklch(0.145 0.008 345);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.145 0.008 345);
+  --primary: var(--cta);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.97 0.008 345);
+  --secondary-foreground: oklch(0.205 0.012 345);
+  --muted: oklch(0.97 0.008 345);
+  --muted-foreground: oklch(0.556 0.012 345);
+  --accent: oklch(0.97 0.008 345);
+  --accent-foreground: oklch(0.205 0.012 345);
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --border: oklch(0.922 0.012 345);
+  --input: oklch(0.922 0.012 345);
+  --ring: var(--cta);
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
   --chart-4: oklch(0.828 0.189 84.429);
   --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  /* Single restrained warm accent — used only on primary CTAs + focus rings. */
-  --cta: oklch(0.72 0.15 65);
-  --cta-foreground: oklch(0.16 0.02 60);
-  /* Giant faded "dograh" wordmark (authentic Proxima Nova letterforms traced
-     from the brand logo PNG — the font is commercial, so the lettering ships
-     as static artwork in /public; fill + 0.9% opacity are baked into the
-     files). Theme-switched here; consumed by .app-surface and .auth-imprint. */
+  --sidebar: oklch(0.985 0.004 345);
+  --sidebar-foreground: oklch(0.145 0.008 345);
+  --sidebar-primary: var(--cta);
+  --sidebar-primary-foreground: oklch(1 0 0);
+  --sidebar-accent: oklch(0.97 0.008 345);
+  --sidebar-accent-foreground: oklch(0.205 0.012 345);
+  --sidebar-border: oklch(0.922 0.012 345);
+  --sidebar-ring: var(--cta);
+  --background: oklch(0.995 0.003 345);
+  --foreground: oklch(0.145 0.008 345);
+  /* The brand colour (Africell magenta, #A01775). It is --primary in both
+     themes, so default buttons, toggles, selections and progress take it as a
+     fill; white sits on it at 7.3:1. The greys above carry a faint cast of the
+     same hue so the chrome and the accent read as one palette. */
+  --cta: oklch(0.479 0.189 345.1);
+  --cta-foreground: oklch(1 0 0);
+  /* The accent as text, icons and hairlines goes through --cta-ink. It is the
+     plain brand colour on light surfaces and --cta-bright on dark ones, where
+     #A01775 only reaches 2.4:1 against the card (the bright tint clears 6.6). */
+  --cta-bright: oklch(0.72 0.18 345);
+  --cta-ink: var(--cta);
+  /* Giant faded "AfriVoiceAgents" wordmark (Geist Bold outlines, the app's UI
+     font, shipped as static artwork in /public; fill + 0.9% opacity are baked
+     into the files). Theme-switched here; consumed by .app-surface and
+     .auth-imprint. */
   --brand-imprint: url("/brand-imprint-light.svg");
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
+  --background: oklch(0.145 0.012 345);
+  --foreground: oklch(0.985 0.005 345);
+  --card: oklch(0.205 0.016 345);
+  --card-foreground: oklch(0.985 0.005 345);
+  --popover: oklch(0.205 0.016 345);
+  --popover-foreground: oklch(0.985 0.005 345);
+  --secondary: oklch(0.269 0.02 345);
+  --secondary-foreground: oklch(0.985 0.005 345);
+  --muted: oklch(0.269 0.02 345);
+  --muted-foreground: oklch(0.708 0.03 345);
+  --accent: oklch(0.269 0.02 345);
+  --accent-foreground: oklch(0.985 0.005 345);
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+  --border: oklch(0.72 0.18 345 / 13%);
+  --input: oklch(0.72 0.18 345 / 18%);
+  --ring: var(--cta-bright);
   --chart-1: oklch(0.488 0.243 264.376);
   --chart-2: oklch(0.696 0.17 162.48);
   --chart-3: oklch(0.769 0.188 70.08);
   --chart-4: oklch(0.627 0.265 303.9);
   --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
-  /* Warm accent, slightly brighter against the near-black surfaces. */
-  --cta: oklch(0.78 0.16 67);
-  --cta-foreground: oklch(0.16 0.02 60);
+  --sidebar: oklch(0.205 0.016 345);
+  --sidebar-foreground: oklch(0.985 0.005 345);
+  --sidebar-primary: var(--cta);
+  --sidebar-primary-foreground: oklch(1 0 0);
+  --sidebar-accent: oklch(0.269 0.02 345);
+  --sidebar-accent-foreground: oklch(0.985 0.005 345);
+  --sidebar-border: oklch(0.72 0.18 345 / 13%);
+  --sidebar-ring: var(--cta-bright);
+  /* The brand fill (--primary) is inherited unchanged; only the ink form
+     lifts for the dark surfaces. Always-dark panels use --cta-bright directly. */
+  --cta-ink: var(--cta-bright);
   --brand-imprint: url("/brand-imprint-dark.svg");
 }
 
@@ -137,6 +144,11 @@
 
   body {
     @apply bg-background text-foreground;
+  }
+
+  /* Selected text takes a wash of the accent in both themes. */
+  ::selection {
+    background: color-mix(in oklab, var(--cta-ink) 26%, transparent);
   }
 }
 
@@ -154,10 +166,11 @@
 }
 
 /* Attention pulse applied by OnboardingTooltip to the element its arrow points
-   at; removed automatically when the tooltip is dismissed. Blue matches the
-   tooltip body so the ring and the callout read as one unit. Two shadow layers:
-   a constant outline so the target stays highlighted between pulses, plus an
-   expanding wave, with a slight breathing scale on top. */
+   at; removed automatically when the tooltip is dismissed. The brand accent
+   matches the tooltip body so the ring and the callout read as one unit; it
+   goes through --cta-ink so it stays visible on dark surfaces. Two shadow
+   layers: a constant outline so the target stays highlighted between pulses,
+   plus an expanding wave, with a slight breathing scale on top. */
 .onboarding-pulse {
   animation: onboarding-pulse 1.5s ease-out infinite;
 }
@@ -165,8 +178,8 @@
 @keyframes onboarding-pulse {
   0% {
     box-shadow:
-      0 0 0 3px rgba(59, 130, 246, 0.75),
-      0 0 0 3px rgba(59, 130, 246, 0.6);
+      0 0 0 3px color-mix(in oklab, var(--cta-ink) 75%, transparent),
+      0 0 0 3px color-mix(in oklab, var(--cta-ink) 60%, transparent);
     transform: scale(1);
   }
   40% {
@@ -174,21 +187,21 @@
   }
   70% {
     box-shadow:
-      0 0 0 3px rgba(59, 130, 246, 0.75),
-      0 0 0 18px rgba(59, 130, 246, 0);
+      0 0 0 3px color-mix(in oklab, var(--cta-ink) 75%, transparent),
+      0 0 0 18px color-mix(in oklab, var(--cta-ink) 0%, transparent);
     transform: scale(1);
   }
   100% {
     box-shadow:
-      0 0 0 3px rgba(59, 130, 246, 0.75),
-      0 0 0 18px rgba(59, 130, 246, 0);
+      0 0 0 3px color-mix(in oklab, var(--cta-ink) 75%, transparent),
+      0 0 0 18px color-mix(in oklab, var(--cta-ink) 0%, transparent);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .onboarding-pulse {
     animation: none;
-    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.6);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--cta-ink) 60%, transparent);
   }
 }
 
@@ -208,8 +221,8 @@
     border-radius: 9999px;
     background: linear-gradient(
       to top,
-      color-mix(in oklch, var(--cta) 70%, transparent),
-      color-mix(in oklch, var(--cta) 25%, transparent)
+      color-mix(in oklch, var(--cta-bright) 70%, transparent),
+      color-mix(in oklch, var(--cta-bright) 25%, transparent)
     );
     animation: auth-wave 1.4s ease-in-out infinite;
     transform-origin: center;
@@ -235,36 +248,40 @@
 
   /* Matte app background — flat charcoal (dark) / soft paper (light), NO
      gradients, with one subtle graphic in BOTH themes: the giant faded
-     "dograh" wordmark (--brand-imprint, defined in :root/.dark) pinned to
-     the bottom of the viewport, echoing the dograh.com footer. */
+     "AfriVoiceAgents" wordmark (--brand-imprint, defined in :root/.dark)
+     pinned to the bottom of the viewport. */
   /* NOTE: background-attachment: fixed positions in VIEWPORT space but only
      paints inside .app-surface, which starts right of the ~270px sidebar —
-     the +135px x-shift recentres the wordmark on the VISIBLE canvas. */
+     the +135px x-shift recentres the wordmark on the VISIBLE canvas, and the
+     size leaves it the same ~55px margin either side of that canvas. */
   .app-surface {
     background-color: oklch(0.984 0.001 80);
     background-image: var(--brand-imprint);
-    background-size: min(68vw, 980px) auto;
+    background-size: min(1400px, calc(100vw - 380px)) auto;
     background-position: calc(50% + 135px) calc(100% - 24px);
     background-repeat: no-repeat;
     background-attachment: fixed;
   }
-  /* Sidebar is offcanvas on small screens — true centre there. */
+  /* Sidebar is offcanvas on small screens — true centre there, so it gets the
+     whole width to sit in. */
   @media (max-width: 767px) {
     .app-surface {
       background-position: center calc(100% - 24px);
+      background-size: min(92vw, 1400px) auto;
     }
   }
   .dark .app-surface {
     background-color: oklch(0.165 0.002 80);
   }
 
-  /* Giant faded "dograh" imprint for the auth pages (applied to the AuthShell
-     form column, shared by Stack + OSS login/signup). Same --brand-imprint as
-     .app-surface; element-relative here (no fixed attachment), so it centers
-     and scales to whatever element carries the class. */
+  /* Giant faded "AfriVoiceAgents" imprint for the auth pages (applied to the
+     AuthShell form column, shared by Stack + OSS login/signup). Same
+     --brand-imprint as .app-surface; element-relative here (no fixed
+     attachment), so it centers and scales to whatever element carries the
+     class. */
   .auth-imprint {
     background-image: var(--brand-imprint);
-    background-size: min(86%, 920px) auto;
+    background-size: min(94%, 1400px) auto;
     background-position: center calc(100% - 32px);
     background-repeat: no-repeat;
   }
@@ -279,15 +296,15 @@
 
   @keyframes signal-pulse {
     0% {
-      box-shadow: 0 0 0 0 color-mix(in oklab, var(--cta) 55%, transparent);
+      box-shadow: 0 0 0 0 color-mix(in oklab, var(--cta-ink) 55%, transparent);
       opacity: 1;
     }
     70% {
-      box-shadow: 0 0 0 4px color-mix(in oklab, var(--cta) 0%, transparent);
+      box-shadow: 0 0 0 4px color-mix(in oklab, var(--cta-ink) 0%, transparent);
       opacity: 0.65;
     }
     100% {
-      box-shadow: 0 0 0 0 color-mix(in oklab, var(--cta) 0%, transparent);
+      box-shadow: 0 0 0 0 color-mix(in oklab, var(--cta-ink) 0%, transparent);
       opacity: 1;
     }
   }
@@ -336,13 +353,13 @@
 }
 .dark .card-weave {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='M0 0l12 12M12 0L0 12' stroke='%23ffffff' stroke-opacity='.01' fill='none'/%3E%3C/svg%3E");
-  border-top-color: rgb(255 255 255 / 0.2);
+  border-top-color: color-mix(in oklab, var(--cta-bright) 35%, rgb(255 255 255 / 0.2));
 }
 
 /* Lead-form shell ("Ledger" treatment, user-approved 2026-06-11): neutral
    charcoal slab where ONLY the header band is darker (body and footer share
-   the slab colour), muted compact labels, and underline-only fields with an
-   amber underline on focus. Applied by LeadModalShell; CaptchaChallenge
+   the slab colour), muted compact labels, and underline-only fields with a
+   brand-accent underline on focus. Applied by LeadModalShell; CaptchaChallenge
    reuses slab + underline. */
 .dark .lead-form-slab {
   background-color: oklch(0.215 0 0);
@@ -362,7 +379,7 @@
 .lead-form-underline [data-slot="select-trigger"][data-placeholder] {
   color: color-mix(in oklab, var(--muted-foreground) 17%, transparent);
 }
-/* Underline-only fields: transparent box, hairline bottom border, amber
+/* Underline-only fields: transparent box, hairline bottom border, brand-accent
    underline on the focused control. Compact heights keep rows tight. */
 .lead-form-underline :is(input, textarea, [data-slot="select-trigger"]) {
   background-color: transparent;
@@ -392,7 +409,7 @@
 .lead-form-underline [data-slot="select-trigger"][data-state="open"] {
   outline: none;
   box-shadow: none;
-  border-bottom-color: var(--cta);
+  border-bottom-color: var(--cta-ink);
 }
 
 /* Event banner (Dograh Cloud only, NEXT_PUBLIC_EVENT_BANNER=1). The bar is

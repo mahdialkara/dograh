@@ -273,14 +273,14 @@ export function AppSidebar() {
         >
           {isItemActive && !isCollapsed && (
             <span
-              className="absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-full bg-cta"
+              className="absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-full bg-cta-ink"
               aria-hidden
             />
           )}
           <Icon
             className={cn(
               "h-4 w-4 shrink-0",
-              isItemActive && "text-cta drop-shadow-[0_0_6px_rgba(240,170,70,0.8)]"
+              isItemActive && "text-cta-ink drop-shadow-[0_0_6px] drop-shadow-cta-ink/80"
             )}
           />
           <span

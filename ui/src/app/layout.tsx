@@ -35,7 +35,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Dograh",
+  title: "AfriVoiceAgents",
   description: "Open Source Voice Assistant Workflow Builder",
 };
 

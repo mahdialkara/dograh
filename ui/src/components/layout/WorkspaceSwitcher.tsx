@@ -21,7 +21,7 @@ function WorkspaceAvatar({ name, className }: { name: string; className?: string
         <span
             aria-hidden
             className={cn(
-                "flex size-8 shrink-0 items-center justify-center rounded-md bg-primary/15 text-sm font-semibold uppercase text-primary",
+                "flex size-8 shrink-0 items-center justify-center rounded-md bg-primary/15 text-sm font-semibold uppercase text-cta-ink",
                 className,
             )}
         >

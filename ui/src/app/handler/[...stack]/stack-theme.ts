@@ -1,7 +1,8 @@
 // Dark token overrides for the embedded Stack Auth form so it blends into the
-// auth card surface (zinc-900 background, zinc-100 foreground, the warm CTA
+// auth card surface (zinc-900 background, zinc-100 foreground, the brand CTA
 // accent on the primary button, zinc-800 borders/inputs). Stack's theme parser
-// does not accept OKLCH strings, so keep these values in hex.
+// does not accept OKLCH strings, so keep these values in hex: the accent is
+// #A01775, the --cta fill in globals.css.
 
 import type { StackTheme } from "@stackframe/stack";
 import type { ComponentProps } from "react";
@@ -16,8 +17,8 @@ export const stackAuthDarkTheme: ThemeConfig = {
     cardForeground: "#fafafa",
     popover: "#27272a",
     popoverForeground: "#fafafa",
-    primary: "#fbbf24",
-    primaryForeground: "#422006",
+    primary: "#A01775",
+    primaryForeground: "#FFFFFF",
     secondary: "#3f3f46",
     secondaryForeground: "#fafafa",
     muted: "#3f3f46",
@@ -28,7 +29,7 @@ export const stackAuthDarkTheme: ThemeConfig = {
     destructiveForeground: "#fafafa",
     border: "#3f3f46",
     input: "#3f3f46",
-    ring: "#fbbf24",
+    ring: "#A01775",
   },
   radius: "0.625rem",
 };

@@ -123,7 +123,7 @@ export function EventBanner() {
           posthog.capture("event_banner_clicked", { event: event.analyticsId })
         }
         aria-label={`${event.cta}: ${event.title}${event.subtitle ? ` ${event.subtitle}` : ""} (opens in a new tab)`}
-        className="group mx-auto flex h-12 max-w-7xl items-center gap-2.5 pr-9 pl-4 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cta sm:h-[41px] sm:gap-4 sm:pr-12 sm:pl-6 md:justify-center md:gap-5 lg:pr-14 lg:pl-8"
+        className="group mx-auto flex h-12 max-w-7xl items-center gap-2.5 pr-9 pl-4 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cta-ink sm:h-[41px] sm:gap-4 sm:pr-12 sm:pl-6 md:justify-center md:gap-5 lg:pr-14 lg:pl-8"
       >
         <Lockup partner={event.partner} />
 
@@ -134,10 +134,10 @@ export function EventBanner() {
             {event.pulse !== false && (
               <span
                 aria-hidden
-                className="signal-pulse block h-1.5 w-1.5 shrink-0 rounded-full bg-cta"
+                className="signal-pulse block h-1.5 w-1.5 shrink-0 rounded-full bg-cta-ink"
               />
             )}
-            <span className="font-mono text-[9px] uppercase tracking-[0.18em] text-cta sm:text-[10px]">
+            <span className="font-mono text-[9px] uppercase tracking-[0.18em] text-cta-ink sm:text-[10px]">
               {event.eyebrow ? (
                 event.eyebrow
               ) : (
@@ -184,7 +184,7 @@ export function EventBanner() {
             read as one control repeated. Inverting on hover keeps it the
             loudest thing in the bar at the moment of intent. group-hover, not
             hover, because the whole bar is the link. */}
-        <span className="ml-auto inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-cta px-2.5 py-1 text-[11px] font-medium text-cta transition-colors duration-150 group-hover:bg-cta group-hover:text-cta-foreground sm:px-3 sm:py-1.5 sm:text-[12px] md:ml-0">
+        <span className="ml-auto inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-cta-ink px-2.5 py-1 text-[11px] font-medium text-cta-ink transition-colors duration-150 group-hover:bg-cta group-hover:text-cta-foreground sm:px-3 sm:py-1.5 sm:text-[12px] md:ml-0">
           <span>{event.cta}</span>
           <span aria-hidden>→</span>
         </span>
@@ -202,7 +202,7 @@ export function EventBanner() {
           listeners.forEach((l) => l());
         }}
         aria-label="Dismiss event announcement"
-        className="absolute top-1/2 right-1.5 -translate-y-1/2 cursor-pointer rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cta sm:right-3"
+        className="absolute top-1/2 right-1.5 -translate-y-1/2 cursor-pointer rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cta-ink sm:right-3"
       >
         <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
           <path
@@ -217,19 +217,22 @@ export function EventBanner() {
   );
 }
 
-// Dograh alone, or [Dograh] × [partner] when the event has one. Shown from xl
-// only, which is the narrowest width where the lockup and the subtitle both
-// fit: measured at 1024 the row has ~110px of slack, the subtitle needs ~250px
-// and the lockup costs ~236px, so one of them has to go and the event's date
-// beats the co-brand. Below 768 the lockup would have eaten into the title
-// itself.
+// AfriVoiceAgents alone, or [AfriVoiceAgents] × [partner] when the event has
+// one. Shown from xl only, which is the narrowest width where the lockup and
+// the subtitle both fit: measured at 1024 the row has ~110px of slack, the
+// subtitle needs ~250px and the lockup costs ~236px, so one of them has to go
+// and the event's date beats the co-brand. Below 768 the lockup would have
+// eaten into the title itself. The AfriVoiceAgents wordmark is ~66px wider
+// than the art those numbers were measured with, so re-check the xl row after
+// any further lockup change.
 //
-// Dograh sits in a 20px box and the partner in a 13.6px one. Partner wordmarks
-// tend to run wider and heavier than the Dograh mark, so equal boxes let the
-// guest outweigh the host; if a future partner's art is light or narrow, raise
-// that number here.
+// AfriVoiceAgents sits in a 20px box and the partner in a 13.6px one. Partner
+// wordmarks tend to run wider and heavier than the AfriVoiceAgents mark, so
+// equal boxes let the guest outweigh the host; if a future partner's art is
+// light or narrow, raise that number here.
 //
-// BrandLogo swaps the Dograh wordmark by theme on its own. Partner artwork is
+// BrandLogo swaps the AfriVoiceAgents wordmark by theme on its own. Partner
+// artwork is
 // white on transparent (see the config's `logo` note), which is right for the
 // dark theme but invisible on the light one, so `brightness-0` flattens it to
 // black there and `dark:brightness-100` hands the original back. No `invert`:

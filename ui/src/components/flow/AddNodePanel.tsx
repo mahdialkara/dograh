@@ -137,7 +137,7 @@ export default function AddNodePanel({ isOpen, onNodeSelect, onClose, nodes }: A
                             href="https://docs.dograh.com/voice-agent/introduction"
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-xs text-muted-foreground hover:text-primary flex items-center gap-1 transition-colors"
+                            className="text-xs text-muted-foreground hover:text-cta-ink flex items-center gap-1 transition-colors"
                         >
                             <ExternalLink className="w-3 h-3" />
                             View Nodes Documentation

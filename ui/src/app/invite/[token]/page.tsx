@@ -1,7 +1,7 @@
 import { BrandLogo } from "@/components/BrandLogo";
 import { AcceptInvitation } from "@/ee";
 
-export const metadata = { title: "Workspace invitation · Dograh" };
+export const metadata = { title: "Workspace invitation · AfriVoiceAgents" };
 
 export default async function InvitePage({ params }: { params: Promise<{ token: string }> }) {
     const { token } = await params;

@@ -501,7 +501,7 @@ function MentionWidget({
                             <button
                                 type="button"
                                 onClick={() => setViewMode("preview")}
-                                className="text-primary hover:underline cursor-pointer"
+                                className="text-cta-ink hover:underline cursor-pointer"
                             >
                                 Preview prompt →
                             </button>

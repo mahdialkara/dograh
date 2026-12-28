@@ -455,7 +455,7 @@ export function PromptPreview({ value, className, onSwitchToWrite }: PromptPrevi
                     <button
                         type="button"
                         onClick={onSwitchToWrite}
-                        className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline not-italic cursor-pointer"
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-cta-ink hover:underline not-italic cursor-pointer"
                     >
                         <PenLine className="h-3 w-3" />
                         Click to write prompt
@@ -489,10 +489,10 @@ export function PromptPreview({ value, className, onSwitchToWrite }: PromptPrevi
                     className="group flex items-center justify-between gap-2 rounded-md border border-border/70 bg-muted/40 hover:bg-muted/70 px-2.5 py-1 text-[11px] text-muted-foreground hover:text-foreground transition-all cursor-pointer select-none"
                 >
                     <div className="flex items-center gap-1.5">
-                        <Info className="h-3.5 w-3.5 text-primary shrink-0" />
+                        <Info className="h-3.5 w-3.5 text-cta-ink shrink-0" />
                         <span>Preview is read-only. Click anywhere to edit.</span>
                     </div>
-                    <span className="inline-flex items-center gap-1 font-medium text-primary text-[11px] group-hover:underline shrink-0">
+                    <span className="inline-flex items-center gap-1 font-medium text-cta-ink text-[11px] group-hover:underline shrink-0">
                         <PenLine className="h-3 w-3" />
                         Switch to Write
                     </span>

@@ -274,9 +274,9 @@ export default function CustomEdge(props: CustomEdgeProps) {
                     style={{
                         ...style,
                         stroke: selected
-                            ? '#3B82F6'  // blue-500 when selected
+                            ? '#D6339E' // magenta when selected
                             : isHovered
-                                ? '#60A5FA'  // blue-400 when hovered
+                                ? '#F070BE' // light magenta when hovered
                                 : data?.invalid ? '#EF4444' : '#94A3B8',
                         strokeWidth: selected ? 4 : isHovered ? 3 : 2.5,
                         filter: selected
@@ -312,7 +312,7 @@ export default function CustomEdge(props: CustomEdgeProps) {
                             data?.invalid
                                 ? "border-destructive/50 shadow-[0_0_15px_rgba(239,68,68,0.3)]"
                                 : selected
-                                    ? "border-primary ring-2 ring-primary/40 shadow-[0_0_20px_rgba(59,130,246,0.5)]"
+                                    ? "border-cta-ink ring-2 ring-cta-ink/40 shadow-[0_0_20px_rgba(214,51,158,0.55)]"
                                     : "border-border shadow-xl"
                         )}>
                             {/* Header with label */}

@@ -74,7 +74,7 @@ export function BuyCreditsControl({ className }: { className?: string }) {
         <Button
           type="button"
           className={cn(
-            "bg-cta text-cta-foreground shadow-xs hover:bg-cta/90 focus-visible:ring-cta/50",
+            "bg-cta text-cta-foreground shadow-xs hover:bg-cta/90 focus-visible:ring-cta-ink/50",
             className,
           )}
         >
@@ -97,7 +97,7 @@ export function BuyCreditsControl({ className }: { className?: string }) {
               className={cn(
                 "rounded-md border px-3 py-1.5 text-sm font-medium transition-colors",
                 "border-input text-foreground hover:bg-accent",
-                selected === value && "border-cta bg-cta/10 text-foreground ring-1 ring-cta/40",
+                selected === value && "border-cta-ink bg-cta/10 text-foreground ring-1 ring-cta-ink/40",
               )}
             >
               ${value}
@@ -124,7 +124,7 @@ export function BuyCreditsControl({ className }: { className?: string }) {
           type="button"
           onClick={onBuy}
           disabled={!valid || busy}
-          className="w-full bg-cta text-cta-foreground shadow-xs hover:bg-cta/90 focus-visible:ring-cta/50"
+          className="w-full bg-cta text-cta-foreground shadow-xs hover:bg-cta/90 focus-visible:ring-cta-ink/50"
         >
           {busy ? "Starting…" : valid && amount != null ? `Buy $${amount}` : "Buy Credits"}
         </Button>

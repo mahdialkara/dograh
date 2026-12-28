@@ -601,7 +601,7 @@ it('opens as an assistant beside another page: its own conversation and a way to
     window.localStorage.clear();
     render(<WorkflowBuilder surface="assistant" />);
     await screen.findByText('How can I help?');
-    expect(screen.getByRole('heading', { name: 'Dograh assistant' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'AfriVoiceAgents assistant' })).toBeTruthy();
     // The address belongs to the page underneath; its session is not this conversation.
     expect(mocks.get).not.toHaveBeenCalled();
     expect((screen.getByRole('link', { name: 'Build an agent' }) as HTMLAnchorElement).getAttribute('href')).toBe('/workflow/create');

@@ -877,7 +877,7 @@ export default function WorkflowRunPage() {
                             <div className="min-w-0 flex-1 space-y-2">
                                 {workflowName && (
                                     <div className="flex min-w-0 items-center gap-3">
-                                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-primary/20 bg-primary/10 text-primary">
+                                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-primary/20 bg-primary/10 text-cta-ink">
                                             <Bot className="h-5 w-5" />
                                         </div>
                                         <div className="min-w-0">

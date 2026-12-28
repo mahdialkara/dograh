@@ -103,7 +103,7 @@ export default function CsvUploadSelector({ onFileUploaded, selectedFileName }: 
         {selectedFileName && !uploading && (
           <div className="flex-1 text-sm">
             <span className="text-muted-foreground">Selected: </span>
-            <span className="text-primary">{selectedFileName}</span>
+            <span className="text-cta-ink">{selectedFileName}</span>
           </div>
         )}
       </div>

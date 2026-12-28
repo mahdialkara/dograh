@@ -21,12 +21,12 @@ export const BaseNode = forwardRef<
             "border-border",
             className,
             // Selected state - prominent halo effect
-            selected ? "border-primary ring-2 ring-primary/40 shadow-[0_0_20px_rgba(59,130,246,0.5)]" : "",
+            selected ? "border-cta-ink ring-2 ring-cta-ink/40 shadow-[0_0_20px_rgba(214,51,158,0.55)]" : "",
             // Invalid state
             invalid ? "border-destructive shadow-[0_0_10px_rgba(239,68,68,0.3)]" : "",
             // Hovered through edge takes precedence over selected through edge
-            hovered_through_edge ? "ring-2 ring-primary/60 shadow-[0_0_12px_rgba(96,165,250,0.3)]" : "",
-            !hovered_through_edge && selected_through_edge ? "ring-1 ring-primary/50 shadow-[0_0_8px_rgba(59,130,246,0.2)]" : "",
+            hovered_through_edge ? "ring-2 ring-cta-ink/60 shadow-[0_0_12px_rgba(240,112,190,0.35)]" : "",
+            !hovered_through_edge && selected_through_edge ? "ring-1 ring-cta-ink/50 shadow-[0_0_8px_rgba(214,51,158,0.25)]" : "",
             runtimeActive ? "ring-2 ring-sky-400/60 shadow-[0_0_0_1px_rgba(56,189,248,0.18),0_0_24px_rgba(14,165,233,0.18)]" : "",
             !selected_through_edge && !hovered_through_edge && "hover:border-muted-foreground/50",
         )}

@@ -75,7 +75,7 @@ function Outcome({ icon, tone, title, children, action }: {
     const Icon = icon;
     return <div role={tone === 'error' ? 'alert' : 'status'} className="space-y-4">
         <span className={cn('flex size-11 items-center justify-center rounded-full',
-            tone === 'success' && 'bg-cta/15 text-cta motion-safe:animate-in motion-safe:zoom-in-50 motion-safe:duration-300',
+            tone === 'success' && 'bg-cta/15 text-cta-ink motion-safe:animate-in motion-safe:zoom-in-50 motion-safe:duration-300',
             tone === 'neutral' && 'bg-muted text-muted-foreground',
             tone === 'error' && 'bg-destructive/10 text-destructive')}>
             <Icon className="size-5" aria-hidden />
@@ -269,7 +269,7 @@ function Approval({ code }: { code: string }) {
 
         <div className="space-y-2">
             <p className="text-sm">Check that your installation shows this code:</p>
-            <p className="rounded-xl border border-cta/40 bg-cta/5 py-4 pl-[0.3em] text-center font-mono text-3xl font-medium tracking-[0.3em]">
+            <p className="rounded-xl border border-cta-ink/40 bg-cta/5 py-4 pl-[0.3em] text-center font-mono text-3xl font-medium tracking-[0.3em]">
                 {request.user_code}
             </p>
             {deadline && <p className="text-xs text-muted-foreground">
