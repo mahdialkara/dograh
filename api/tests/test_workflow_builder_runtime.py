@@ -15,7 +15,18 @@ from api.services import mps_service_key_client as mps_client_module
 from api.services.configuration.ai_model_configuration import (
     ResolvedAIModelConfiguration,
 )
-from api.services.configuration.registry import DograhLLMService, OpenAILLMService
+from api.services.configuration.registry import (
+    ATLASCLOUD_API_BASE_URL,
+    HOPPER_API_BASE_URL,
+    AtlasCloudLLMService,
+    DograhLLMService,
+    GoogleLLMService,
+    GoogleVertexLLMConfiguration,
+    GroqLLMService,
+    HopperLLMConfiguration,
+    OpenAILLMService,
+    OpenRouterLLMConfiguration,
+)
 from api.services.workflow.builder_runtime.agent import (
     build_agent,
     builder_instructions,
@@ -367,13 +378,15 @@ async def test_model_adapter_preserves_reasoning_and_provider_tool_metadata(
         None,
         DograhLLMService(api_key=""),
         DograhLLMService(api_key="   "),
-        OpenAILLMService(api_key="byok-secret"),
+        # Its own API: the builder only calls OpenAI Chat Completions providers.
+        GoogleLLMService(api_key="google-secret"),
+        # A model or key that was never filled in is not a model to run on.
+        OpenAILLMService(api_key=""),
+        OpenAILLMService(api_key="byok-secret", model="   "),
     ],
-    ids=["missing", "empty", "blank", "byok"],
+    ids=["missing", "empty", "blank", "google", "keyless", "nameless"],
 )
-async def test_model_adapter_requires_a_dograh_key(
-    monkeypatch, managed_builder_config, llm
-):
+async def test_model_adapter_requires_a_model(monkeypatch, managed_builder_config, llm):
     from api.services.configuration import ai_model_configuration
 
     monkeypatch.setattr(
@@ -400,7 +413,7 @@ async def test_model_adapter_requires_a_dograh_key(
     ):
         await model.ainvoke([HumanMessage(content="Hello")])
     assert error.value.status_code == 400
-    assert "Agent builder runs on Dograh models" in error.value.detail
+    assert "Agent builder runs on Dograh models or a text model of your own" in error.value.detail
     assert "Models page" in error.value.detail
     managed_builder_config[1].assert_not_awaited()
     client.assert_not_called()
@@ -455,6 +468,213 @@ async def test_model_adapter_uses_a_dograh_connection_beside_a_byok_default(
         [HumanMessage(content="Hello")]
     )
     assert completion.await_args.kwargs["service_key"] == "connected-key"
+
+
+def _own_model_config(monkeypatch, llm):
+    """An organisation whose default text model is its own, and no Dograh key."""
+    from api.services.configuration import ai_model_configuration
+
+    monkeypatch.setattr(
+        ai_model_configuration,
+        "get_resolved_ai_model_configuration",
+        AsyncMock(
+            return_value=ResolvedAIModelConfiguration(
+                effective=EffectiveAIModelConfiguration(llm=llm),
+                source="organization_v3",
+            )
+        ),
+    )
+    monkeypatch.setattr(
+        mps_client_module.db_client,
+        "list_provider_connections",
+        AsyncMock(return_value=[]),
+    )
+
+
+def _own_model_transport(monkeypatch, status=200, **response):
+    """Answer the builder's own-model calls; returns the captured requests."""
+    requests = []
+
+    def complete(request):
+        requests.append(request)
+        return httpx.Response(
+            status,
+            json=response
+            or {"choices": [{"message": {"content": "Hello"}, "finish_reason": "stop"}]},
+        )
+
+    client_type = httpx.AsyncClient
+    monkeypatch.setattr(
+        mps_client_module.httpx,
+        "AsyncClient",
+        lambda **kwargs: client_type(
+            transport=httpx.MockTransport(complete), **kwargs
+        ),
+    )
+    return requests
+
+
+@pytest.mark.asyncio
+async def test_model_adapter_runs_on_the_organizations_own_model(monkeypatch):
+    """With no Dograh key, the builder calls the default text model directly."""
+    from api.services.workflow.builder_runtime import model as adapter
+
+    _own_model_config(
+        monkeypatch,
+        OpenAILLMService(api_key="byok-secret", base_url="http://llm.test/v1/"),
+    )
+    mps_completion = AsyncMock()
+    monkeypatch.setattr(
+        adapter.mps_service_key_client, "create_agent_builder_completion", mps_completion
+    )
+    requests = _own_model_transport(monkeypatch)
+    model = adapter.BuilderChatModel(organization_id=2, user_id="3")
+    lookup = {"type": "function", "function": {"name": "lookup", "parameters": {}}}
+    result = await model.bind_tools([lookup], tool_choice="auto").ainvoke(
+        [HumanMessage(content="Hello")]
+    )
+    assert result.content == "Hello"
+    mps_completion.assert_not_awaited()
+    assert len(requests) == 1
+    request = requests[0]
+    assert str(request.url) == "http://llm.test/v1/chat/completions"
+    assert request.headers["Authorization"] == "Bearer byok-secret"
+    payload = json.loads(request.content)
+    assert payload["model"] == "gpt-4.1"
+    assert payload["messages"] == [{"role": "user", "content": "Hello"}]
+    assert payload["max_tokens"] == model.max_output_tokens
+    assert payload["temperature"] == 0.1
+    assert payload["tools"][0]["function"]["name"] == "lookup"
+    assert payload["tool_choice"] == "auto"
+    # Nothing of Dograh's own protocol is sent to another provider.
+    assert "metadata" not in payload
+    assert "cache_control" not in request.content.decode()
+    assert "byok-secret" not in model.model_dump_json()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "base_url,field",
+    [
+        ("https://api.openai.com/v1", "max_completion_tokens"),
+        ("http://llm.test/v1", "max_tokens"),
+    ],
+    ids=["openai", "compatible"],
+)
+async def test_own_model_output_limit_follows_the_provider(
+    monkeypatch, base_url, field
+):
+    _own_model_config(monkeypatch, OpenAILLMService(api_key="k", base_url=base_url))
+    requests = _own_model_transport(monkeypatch)
+    await BuilderChatModel(organization_id=2, user_id="3").ainvoke(
+        [HumanMessage(content="Hello")]
+    )
+    payload = json.loads(requests[0].content)
+    # Only one of the two names is ever sent.
+    assert [key for key in payload if key.startswith("max_")] == [field]
+
+
+@pytest.mark.asyncio
+async def test_own_model_omits_what_it_was_not_asked_for(monkeypatch):
+    _own_model_config(
+        monkeypatch, GroqLLMService(api_key="groq-secret", temperature=None)
+    )
+    requests = _own_model_transport(monkeypatch)
+    await BuilderChatModel(organization_id=2, user_id="3").ainvoke(
+        [HumanMessage(content="Hello")]
+    )
+    # No tools were bound, and a provider may refuse empty tools or null fields.
+    payload = json.loads(requests[0].content)
+    assert not {"tools", "tool_choice", "temperature"} & payload.keys()
+    assert str(requests[0].url) == "https://api.groq.com/openai/v1/chat/completions"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "upstream_status,status,provider,message",
+    [
+        (400, 400, "openai", "supports tool calling"),
+        (401, 401, "openai", "rejected the API key"),
+        (404, 404, "openai", "HTTP 404"),
+        (429, 429, "openai", "rate limiting"),
+        (500, 503, "openai", "unavailable"),
+        (504, 504, "openai", "did not respond in time"),
+    ],
+)
+async def test_own_model_errors_name_the_provider_not_dograh(
+    monkeypatch, upstream_status, status, provider, message
+):
+    from api.services.workflow.builder_runtime import model as adapter
+
+    _own_model_config(monkeypatch, OpenAILLMService(api_key="byok-secret"))
+    log = Mock()
+    monkeypatch.setattr(adapter, "log_failure", log)
+    _own_model_transport(
+        monkeypatch, upstream_status, detail="sensitive provider error"
+    )
+    with pytest.raises(HTTPException) as error:
+        await BuilderChatModel(organization_id=2, user_id="3").ainvoke(
+            [HumanMessage(content="Hello")]
+        )
+    assert error.value.status_code == status
+    assert error.value.error_code == f"{provider}-{upstream_status}"
+    assert message in error.value.detail
+    assert "Dograh" not in error.value.detail
+    assert "MPS" not in error.value.detail
+    assert "sensitive" not in json.dumps(error.value.event())
+    assert log.call_args.args[0].provider == provider
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "service,expected",
+    [
+        (OpenRouterLLMConfiguration(api_key="k"), "https://openrouter.ai/api/v1"),
+        (AtlasCloudLLMService(api_key="k"), ATLASCLOUD_API_BASE_URL),
+        (HopperLLMConfiguration(api_key="k"), HOPPER_API_BASE_URL),
+        # The call runtime's own endpoint is not one the builder can call.
+        (GoogleVertexLLMConfiguration(api_key="k", project_id="p"), None),
+    ],
+    ids=["openrouter", "atlascloud", "hopper", "vertex"],
+)
+async def test_own_model_target_uses_the_runtime_defaults(service, expected):
+    from api.services.workflow.builder_runtime import model as adapter
+
+    target = adapter._own_model_target(
+        SimpleNamespace(effective=EffectiveAIModelConfiguration(llm=service))
+    )
+    if expected is None:
+        assert target is None
+        return
+    assert target.base_url == expected
+    # The plain OpenAI default is whatever its schema says, not a second copy.
+    plain = adapter._own_model_target(
+        SimpleNamespace(
+            effective=EffectiveAIModelConfiguration(llm=OpenAILLMService(api_key="k"))
+        )
+    )
+    assert plain.base_url == OpenAILLMService.model_fields["base_url"].default
+
+
+@pytest.mark.asyncio
+async def test_status_reports_an_own_model_beside_a_missing_account(monkeypatch):
+    """The builder's gate asks this: no Dograh key, but a model to run on."""
+    from api.services import dograh_account_connect
+
+    _own_model_config(monkeypatch, OpenAILLMService(api_key="byok-secret"))
+    validate = Mock(return_value=True)
+    monkeypatch.setattr(
+        dograh_account_connect.mps_service_key_client,
+        "validate_service_key",
+        validate,
+    )
+    status = await dograh_account_connect.get_dograh_account_status(2)
+    assert status.model_dump() == {"status": "missing", "own_model_available": True}
+    validate.assert_not_called()
+
+    _own_model_config(monkeypatch, GoogleLLMService(api_key="google-secret"))
+    status = await dograh_account_connect.get_dograh_account_status(2)
+    assert status.model_dump() == {"status": "missing", "own_model_available": False}
 
 
 @pytest.mark.asyncio

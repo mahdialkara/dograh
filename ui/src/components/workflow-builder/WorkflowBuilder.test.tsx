@@ -7,9 +7,9 @@ const can = vi.hoisted(() => vi.fn(() => true));
 const access = vi.hoisted(() => ({ loaded: true }));
 vi.mock('@/context/AccessContext', () => ({ useAccess: () => ({ access: access.loaded ? {} : null, can }) }));
 
-const mocks = vi.hoisted(() => ({ signedIn: true, get: vi.fn(), open: vi.fn(), events: vi.fn(), cancel: vi.fn(), send: vi.fn(), save: vi.fn(), push: vi.fn(), list: vi.fn(), rename: vi.fn(), remove: vi.fn(), continueFrom: vi.fn(), undo: vi.fn(), restore: vi.fn(), memory: vi.fn(), token: vi.fn(async () => 'token'), dograhStatus: 'connected', deploymentMode: 'oss', refreshDograh: vi.fn() }));
+const mocks = vi.hoisted(() => ({ signedIn: true, get: vi.fn(), open: vi.fn(), events: vi.fn(), cancel: vi.fn(), send: vi.fn(), save: vi.fn(), push: vi.fn(), list: vi.fn(), rename: vi.fn(), remove: vi.fn(), continueFrom: vi.fn(), undo: vi.fn(), restore: vi.fn(), memory: vi.fn(), token: vi.fn(async () => 'token'), dograhStatus: 'connected', ownModel: false, deploymentMode: 'oss', refreshDograh: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }));
-vi.mock('@/context/DograhAccountContext', () => ({ useDograhAccount: () => ({ status: mocks.dograhStatus, refresh: mocks.refreshDograh }) }));
+vi.mock('@/context/DograhAccountContext', () => ({ useDograhAccount: () => ({ status: mocks.dograhStatus, ownModel: mocks.ownModel, refresh: mocks.refreshDograh }) }));
 vi.mock('@/context/AppConfigContext', () => ({ useAppConfig: () => ({ config: { deploymentMode: mocks.deploymentMode } }) }));
 vi.mock('@/context/OnboardingContext', () => ({ useOnboarding: () => ({ loading: false, hasCompletedAction: () => false, markActionCompleted: vi.fn() }) }));
 vi.mock('@/components/model-connections/DograhAccountConnect', () => ({
@@ -43,6 +43,7 @@ beforeEach(() => {
     access.loaded = true;
     mocks.signedIn = true;
     mocks.dograhStatus = 'connected';
+    mocks.ownModel = false;
     mocks.deploymentMode = 'oss';
     Element.prototype.scrollIntoView = vi.fn();
     window.history.replaceState({}, '', '/workflow/create?session=retained-session');
@@ -383,6 +384,20 @@ it('asks hosted organizations to fix their Dograh connection on the Models page'
     // Editing an agent already has a canvas.
     expect(screen.queryByRole('button', { name: 'Start from a blank canvas' })).toBeNull();
     expect(screen.queryByRole('textbox')).toBeNull();
+});
+
+it.each(['oss', 'saas'])('builds on the organization\'s own text model without asking for a Dograh account (%s)', async deploymentMode => {
+    mocks.dograhStatus = 'missing';
+    mocks.ownModel = true;
+    mocks.deploymentMode = deploymentMode;
+    render(<WorkflowBuilder />);
+    const composer = await screen.findByRole('textbox');
+    fireEvent.change(composer, { target: { value: 'Build a receptionist' } });
+    fireEvent.keyDown(composer, { key: 'Enter' });
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledOnce());
+    // Neither the hosted gate nor the self-hosted setup modal stands in the way.
+    expect(screen.queryByRole('region', { name: 'Agent builder setup' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Set up AI models' })).toBeNull();
 });
 
 it('holds sending until the Dograh status is known', async () => {

@@ -1,0 +1,30 @@
+# Build the API and UI images from this checkout instead of pulling the
+# published ones, so local containers contain your own changes.
+#
+# This is an override for docker-compose.yaml; use the two files together:
+#
+#   podman compose -f docker-compose.yaml -f docker-compose.build.yaml up -d --build
+#   docker  compose -f docker-compose.yaml -f docker-compose.build.yaml up -d --build
+#
+# Repeat the command after a code change to rebuild (or run `... build` first).
+# A root .env with OSS_JWT_SECRET is required; see the header of
+# docker-compose.yaml. Without the "remote"/"local-turn" profiles this runs
+# plain HTTP: UI on http://localhost:3010, API on http://localhost:8000.
+#
+# The browser reaches the API at NEXT_PUBLIC_BACKEND_URL, which the UI image
+# bakes in at build time (default http://localhost:8000). ui/.env is excluded
+# from the build, so the default applies unless you add an ARG to ui/Dockerfile.
+
+services:
+  api:
+    # Same context and Dockerfile as .github/workflows/docker-image.yml.
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    image: dograh-api:local
+
+  ui:
+    build:
+      context: .
+      dockerfile: ui/Dockerfile
+    image: dograh-ui:local

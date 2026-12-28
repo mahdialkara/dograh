@@ -95,9 +95,8 @@ export function WorkflowBuilder({ workflowId, disabled = false, onSaved, onBusyC
     const hasTyped = useRef(false);
     const shownInterrupts = useRef<Set<string>>(new Set());
     // OSS users can compose a request before connecting their Dograh account.
-    const { dograh, selfHosted, checking: checkingDograh, ensureSetup, setupModal } = useModelSetup('builder');
-    const needsDograh = dograh.status === 'missing' || dograh.status === 'invalid';
-    const showDograhGate = needsDograh && !selfHosted;
+    const { dograh, needsModel, selfHosted, checking: checkingDograh, ensureSetup, setupModal } = useModelSetup('builder');
+    const showDograhGate = needsModel && !selfHosted;
     const refreshDograh = dograh.refresh;
 
     const execution = useBuilderExecution({

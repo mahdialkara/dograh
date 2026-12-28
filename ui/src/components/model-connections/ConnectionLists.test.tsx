@@ -38,12 +38,12 @@ beforeEach(() => {
     vi.mocked(restoreProviderConnection).mockResolvedValue({ data: {} } as never);
     reload.mockReset();
     vi.mocked(useAppConfig).mockReturnValue({ config: null } as unknown as ReturnType<typeof useAppConfig>);
-    vi.mocked(useDograhAccount).mockReturnValue({ status: "connected", isChecking: false, refresh: vi.fn() });
+    vi.mocked(useDograhAccount).mockReturnValue({ status: "connected", isChecking: false, ownModel: false, refresh: vi.fn() });
 });
 
 function deployment(mode: string, status: ReturnType<typeof useDograhAccount>["status"]) {
     vi.mocked(useAppConfig).mockReturnValue({ config: { deploymentMode: mode } } as unknown as ReturnType<typeof useAppConfig>);
-    vi.mocked(useDograhAccount).mockReturnValue({ status, isChecking: false, refresh: vi.fn() });
+    vi.mocked(useDograhAccount).mockReturnValue({ status, isChecking: false, ownModel: false, refresh: vi.fn() });
 }
 
 describe("Dograh account section on the Models page", () => {

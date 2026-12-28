@@ -78,7 +78,7 @@ export function ModelSetupModal({ open, reconnect, onConnected, onDone, onCancel
                         <h3 id="model-setup-own-keys" className="font-medium">Your own provider keys</h3>
                         <p className="mt-1 text-sm text-muted-foreground">
                             Use API keys from LLM, voice and transcription providers you already have.
-                            Build agents on the canvas without Dograh registration. The natural-language agent builder uses Dograh-managed services.
+                            Build agents on the canvas without Dograh registration. Once a text model is set as the default, the agent builder runs on it too.
                         </p>
                     </div>
                     <Button variant="outline" disabled={pending} onClick={() => finish('own_keys', '/provider-connections/new')}>Add provider keys</Button>

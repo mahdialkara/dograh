@@ -26,14 +26,14 @@ export function BuilderDograhGate({ reason, onConnected, offerBlankCanvas }: Bui
 
     const title = reason === 'invalid'
         ? (selfHosted ? 'Reconnect your Dograh account' : 'Check your Dograh connection')
-        : 'Agent builder runs on Dograh models';
+        : 'Agent builder needs a model to run on';
     const description = selfHosted
         ? (reason === 'invalid'
             ? "Dograh no longer accepts this installation's key. Reconnect your Dograh account to keep using the agent builder."
             : 'Connect a free Dograh account to use the agent builder. You get trial credits, with no API keys to copy.')
         : (reason === 'invalid'
             ? "Dograh no longer accepts this organization's Dograh key. Check the Dograh connection on the Models page."
-            : 'This organization has no Dograh connection. Add one on the Models page to use the agent builder.');
+            : 'This organization has no Dograh connection and no default text model of its own. Add either on the Models page to use the agent builder.');
 
     return <div role="region" aria-label="Agent builder setup" className="space-y-4 rounded-xl border bg-background p-5 text-left">
         <div>

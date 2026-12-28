@@ -29,6 +29,7 @@ from api.services.configuration.model_connections import (
     dograh_model_configuration_spec,
 )
 from api.services.mps_service_key_client import mps_service_key_client
+from api.services.workflow.builder_runtime.model import resolve_builder_model_target
 
 _INSTALL_NAME_LIMIT = 80
 
@@ -123,10 +124,15 @@ async def get_dograh_account_status(organization_id: int) -> DograhAccountStatus
     Checks the same key the agent builder and other Dograh features run on.
     When MPS cannot be reached the key is reported as connected: offering to
     connect again would not help, and the feature reports the outage itself.
+    Also says whether the agent builder can run without one, on the
+    organization's own default text model.
     """
-    service_key = await mps_service_key_client.find_runtime_service_key(organization_id)
+    target = await resolve_builder_model_target(organization_id)
+    service_key = target.service_key
     if not service_key:
-        return DograhAccountStatus(status="missing")
+        return DograhAccountStatus(
+            status="missing", own_model_available=target.own_model is not None
+        )
     try:
         accepted = await asyncio.to_thread(
             mps_service_key_client.validate_service_key,

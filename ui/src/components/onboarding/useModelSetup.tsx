@@ -24,7 +24,10 @@ export function useModelSetup(source: 'builder' | 'call', enabled = true) {
     const resolve = useRef<((proceed: boolean) => void) | null>(null);
     const dismissalKey: OnboardingActionKey = `model_setup_dismissed:${organization ?? ''}`;
     const dismissed = hasCompletedAction(dismissalKey);
-    const needsSetup = selfHosted && (dograh.status === 'missing' || dograh.status === 'invalid');
+    // The builder runs on a Dograh key or, without one, on the organization's
+    // own default text model. With neither it has nothing to run on.
+    const needsModel = !dograh.ownModel && (dograh.status === 'missing' || dograh.status === 'invalid');
+    const needsSetup = selfHosted && needsModel;
     // Wait for an in-flight dismissal read, but never block calls on an
     // unavailable optional preference. The context suppresses one-time UI
     // on failure; the backend still validates the configured providers.
@@ -64,6 +67,9 @@ export function useModelSetup(source: 'builder' | 'call', enabled = true) {
         dograh,
         selfHosted,
         checking,
+        // True in every deployment when the builder cannot run; `needsSetup` is
+        // the part self-hosted installations resolve with the setup modal.
+        needsModel,
         ensureSetup,
         setupModal: open ? <ModelSetupModal open reconnect={dograh.status === 'invalid'} onConnected={dograh.refresh} onDone={finish} onCancel={() => close(false)} /> : null,
     };

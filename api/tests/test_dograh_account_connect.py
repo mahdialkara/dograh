@@ -286,21 +286,52 @@ async def test_mps_outages_raise_unavailable(mps_http, response):
         await mps_http.client.poll_account_connect("device")
 
 
-def _status_mps(monkeypatch, *, key, validate):
+def _status_mps(monkeypatch, *, key, validate, own_model=False):
     mps = SimpleNamespace(
         find_runtime_service_key=AsyncMock(return_value=key),
         validate_service_key=validate,
     )
     monkeypatch.setattr(connect, "mps_service_key_client", mps)
+    # The status reads the builder's target through this same client.
+    async def resolve(organization_id):
+        from api.services.workflow.builder_runtime.model import BuilderModelTarget
+
+        service_key = await mps.find_runtime_service_key(organization_id)
+        return BuilderModelTarget(
+            service_key=service_key,
+            own_model=object() if own_model and not service_key else None,
+        )
+
+    monkeypatch.setattr(connect, "resolve_builder_model_target", resolve)
     return mps
 
 
 async def test_status_is_missing_without_a_dograh_key(monkeypatch):
     validate = Mock()
     mps = _status_mps(monkeypatch, key=None, validate=validate)
-    assert (await connect.get_dograh_account_status(ORG)).status == "missing"
+    status = await connect.get_dograh_account_status(ORG)
+    assert status.status == "missing"
+    assert status.own_model_available is False
     mps.find_runtime_service_key.assert_awaited_once_with(ORG)
     validate.assert_not_called()
+
+
+async def test_status_says_when_the_builder_can_run_on_an_own_model(monkeypatch):
+    """No Dograh key, but the builder needs no setup: it has a model to run on."""
+    _status_mps(
+        monkeypatch,
+        key=None,
+        validate=Mock(),
+        own_model=True,
+    )
+    status = await connect.get_dograh_account_status(ORG)
+    assert status.model_dump() == {"status": "missing", "own_model_available": True}
+
+
+async def test_a_dograh_key_leaves_no_own_model_to_report(monkeypatch):
+    _status_mps(monkeypatch, key=KEY, validate=Mock(return_value=True), own_model=True)
+    status = await connect.get_dograh_account_status(ORG)
+    assert status.model_dump() == {"status": "connected", "own_model_available": False}
 
 
 @pytest.mark.parametrize("accepted,status", [(True, "connected"), (False, "invalid")])

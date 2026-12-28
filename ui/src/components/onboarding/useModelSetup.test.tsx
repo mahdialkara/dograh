@@ -4,7 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { useModelSetup } from './useModelSetup';
 
 const mocks = vi.hoisted(() => ({
-    status: 'missing', deploymentMode: 'oss', dismissed: new Set<string>(),
+    status: 'missing', ownModel: false, deploymentMode: 'oss', dismissed: new Set<string>(),
     organizationId: '1',
     refresh: vi.fn(), markAction: vi.fn(), push: vi.fn(), capture: vi.fn(), proceed: vi.fn(), cancelled: vi.fn(),
 }));
@@ -12,7 +12,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }));
 vi.mock('posthog-js', () => ({ default: { capture: mocks.capture } }));
 vi.mock('@/lib/auth', () => ({ useAuth: () => ({ user: { id: '1', organizationId: mocks.organizationId }, loading: false }) }));
 vi.mock('@/context/AppConfigContext', () => ({ useAppConfig: () => ({ config: { deploymentMode: mocks.deploymentMode } }) }));
-vi.mock('@/context/DograhAccountContext', () => ({ useDograhAccount: () => ({ status: mocks.status, refresh: mocks.refresh }) }));
+vi.mock('@/context/DograhAccountContext', () => ({ useDograhAccount: () => ({ status: mocks.status, ownModel: mocks.ownModel, refresh: mocks.refresh }) }));
 vi.mock('@/context/OnboardingContext', () => ({ useOnboarding: () => ({ loading: false, hasCompletedAction: (key: string) => mocks.dismissed.has(key), markActionCompleted: mocks.markAction }) }));
 vi.mock('@/components/model-connections/DograhAccountConnect', () => ({
     DograhAccountConnectFlow: ({ onConnected, onPendingChange }: { onConnected: () => Promise<void>; onPendingChange: (pending: boolean) => void }) => <>
@@ -22,8 +22,9 @@ vi.mock('@/components/model-connections/DograhAccountConnect', () => ({
 }));
 
 function Action({ source = 'call', enabled = true }: { source?: 'call' | 'builder'; enabled?: boolean }) {
-    const { ensureSetup, setupModal, checking } = useModelSetup(source, enabled);
+    const { ensureSetup, setupModal, checking, needsModel } = useModelSetup(source, enabled);
     return <>
+        <output>{needsModel ? 'needs a model' : 'ready'}</output>
         <button disabled={checking} onClick={async () => { if (await ensureSetup()) mocks.proceed(); else mocks.cancelled(); }}>Try action</button>
         {setupModal}
     </>;
@@ -32,6 +33,7 @@ function Action({ source = 'call', enabled = true }: { source?: 'call' | 'builde
 beforeEach(() => {
     vi.clearAllMocks();
     mocks.status = 'missing';
+    mocks.ownModel = false;
     mocks.deploymentMode = 'oss';
     mocks.dismissed = new Set();
     mocks.organizationId = '1';
@@ -54,13 +56,48 @@ it('prompts on the first call attempt and remembers an explicit skip across visi
     expect(screen.queryByRole('dialog')).toBeNull();
 });
 
-it('still requires Dograh for the builder after the call prompt was skipped', async () => {
+it('still requires a model for the builder after the call prompt was skipped', async () => {
     mocks.dismissed.add('model_setup_dismissed:1');
     render(<Action source="builder" />);
+    expect(screen.getByText('needs a model')).toBeTruthy();
     fireEvent.click(screen.getByText('Try action'));
     fireEvent.click(screen.getByText('Skip for now'));
     await waitFor(() => expect(mocks.cancelled).toHaveBeenCalledOnce());
     expect(mocks.proceed).not.toHaveBeenCalled();
+});
+
+it.each(['oss', 'saas'])('runs the builder on the organization\'s own text model without a Dograh account (%s)', async deploymentMode => {
+    mocks.ownModel = true;
+    mocks.deploymentMode = deploymentMode;
+    render(<Action source="builder" />);
+    expect(screen.getByText('ready')).toBeTruthy();
+    fireEvent.click(screen.getByText('Try action'));
+    await waitFor(() => expect(mocks.proceed).toHaveBeenCalledOnce());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(mocks.markAction).not.toHaveBeenCalled();
+    expect(mocks.push).not.toHaveBeenCalled();
+});
+
+it('asks to reconnect again once the status stops offering a model of the organization\'s own', async () => {
+    // The server reports an own model only for a missing key. A key that MPS
+    // rejects is still the one the builder uses, so it comes without one.
+    mocks.ownModel = true;
+    const { rerender } = render(<Action source="builder" />);
+    expect(screen.getByText('ready')).toBeTruthy();
+    mocks.ownModel = false;
+    mocks.status = 'invalid';
+    rerender(<Action source="builder" />);
+    expect(screen.getByText('needs a model')).toBeTruthy();
+    fireEvent.click(screen.getByText('Try action'));
+    expect(screen.getByRole('dialog', { name: 'Set up AI models' })).toBeTruthy();
+    expect(screen.getByText('Reconnect Dograh models')).toBeTruthy();
+});
+
+it('still offers a text model to an organization that has none to run the builder on', async () => {
+    render(<Action source="builder" />);
+    fireEvent.click(screen.getByText('Try action'));
+    expect(screen.getByRole('dialog', { name: 'Set up AI models' })).toBeTruthy();
+    expect(screen.getByText('Your own provider keys').closest('section')?.textContent).toContain('the agent builder runs on it too');
 });
 
 it('cancels the attempt when the popup is closed without treating it as an explicit skip', async () => {

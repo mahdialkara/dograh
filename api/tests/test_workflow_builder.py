@@ -1060,12 +1060,28 @@ async def test_builder_refuses_a_turn_before_storing_it_without_a_dograh_key(
     from api.services.workflow.builder_runtime import model as adapter
 
     admitted = AsyncMock()
-    # The shared execution fixture stubs the key check; exercise the real one.
-    monkeypatch.setattr(execution, "builder_service_key", adapter.builder_service_key)
+    # The shared execution fixture stubs the model check; exercise the real one.
+    monkeypatch.setattr(execution, "builder_model_target", adapter.builder_model_target)
     monkeypatch.setattr(
         adapter.mps_service_key_client,
         "find_runtime_service_key",
         AsyncMock(return_value=None),
+    )
+    # Nor a default text model of the organisation's own to fall back to.
+    from api.schemas.ai_model_configuration import EffectiveAIModelConfiguration
+    from api.services.configuration import ai_model_configuration
+    from api.services.configuration.ai_model_configuration import (
+        ResolvedAIModelConfiguration,
+    )
+
+    monkeypatch.setattr(
+        ai_model_configuration,
+        "get_resolved_ai_model_configuration",
+        AsyncMock(
+            return_value=ResolvedAIModelConfiguration(
+                effective=EffectiveAIModelConfiguration(), source="empty"
+            )
+        ),
     )
     monkeypatch.setattr(execution.db_client, "admit_builder_run", admitted)
     app = FastAPI()
@@ -1081,7 +1097,9 @@ async def test_builder_refuses_a_turn_before_storing_it_without_a_dograh_key(
             json={"request_id": str(uuid4()), "message": "Build a receptionist"},
         )
     assert response.status_code == 400
-    assert "Agent builder runs on Dograh models" in response.json()["detail"]
+    assert "Agent builder runs on Dograh models or a text model of your own" in (
+        response.json()["detail"]
+    )
     admitted.assert_not_awaited()
     # Not even an empty conversation is left behind.
     assert not builder_execution.conversations

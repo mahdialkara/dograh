@@ -2724,6 +2724,10 @@ export type DograhAccountStatus = {
      * Status
      */
     status: 'connected' | 'missing' | 'invalid';
+    /**
+     * Own Model Available
+     */
+    own_model_available?: boolean;
 };
 
 /**

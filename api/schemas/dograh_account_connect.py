@@ -73,3 +73,6 @@ class DograhAccountStatus(BaseModel):
     # connected: a Dograh key MPS accepts; missing: no Dograh key at all;
     # invalid: MPS rejects the key (expired, archived or revoked).
     status: Literal["connected", "missing", "invalid"]
+    # The organization has a default text model of its own that the agent
+    # builder can run on when it has no Dograh key.
+    own_model_available: bool = False

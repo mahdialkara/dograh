@@ -21,13 +21,33 @@ let refresh: () => Promise<void> = async () => {};
 function Status({ enabled = true }: { enabled?: boolean }) {
     const dograh = useDograhAccount(enabled);
     refresh = dograh.refresh;
-    return <><p>{dograh.status}</p><span>{dograh.isChecking ? 'checking' : 'settled'}</span></>;
+    return <><p>{dograh.status}</p><span>{dograh.isChecking ? 'checking' : 'settled'}</span><small>{dograh.ownModel ? 'own model' : 'no own model'}</small></>;
 }
 
 beforeEach(() => {
     vi.clearAllMocks();
     mocks.auth = { user: { id: '1', organizationId: '7' }, loading: false };
     mocks.status.mockResolvedValue({ data: { status: 'missing' } });
+});
+
+it('reports whether the builder can run on a model of the organization\'s own', async () => {
+    mocks.status.mockResolvedValue({ data: { status: 'missing', own_model_available: true } });
+    render(<DograhAccountProvider><Status /></DograhAccountProvider>);
+    expect(await screen.findByText('missing')).toBeDefined();
+    expect(screen.getByText('own model')).toBeDefined();
+    // A later read without it must not keep the earlier answer.
+    mocks.status.mockResolvedValue({ data: { status: 'missing' } });
+    await act(async () => { await refresh(); });
+    expect(screen.getByText('no own model')).toBeDefined();
+});
+
+it('forgets the organization\'s own model after sign-out', async () => {
+    mocks.status.mockResolvedValue({ data: { status: 'missing', own_model_available: true } });
+    const { rerender } = render(<DograhAccountProvider><Status /></DograhAccountProvider>);
+    expect(await screen.findByText('own model')).toBeDefined();
+    mocks.auth.user = null;
+    rerender(<DograhAccountProvider><Status /></DograhAccountProvider>);
+    expect(screen.getByText('no own model')).toBeDefined();
 });
 
 it('reads the status only once a caller asks for it', async () => {

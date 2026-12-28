@@ -386,7 +386,15 @@ async def test_token_usage_and_tool_errors_are_separate_trace_fields(
     def completion(**usage):
         return {"choices": [{"message": {"content": "Hello"}}], "usage": usage}
 
-    monkeypatch.setattr(adapter, "builder_service_key", AsyncMock(return_value="key"))
+    monkeypatch.setattr(
+        adapter,
+        "builder_model_target",
+        AsyncMock(
+            return_value=adapter.BuilderModelTarget(
+                service_key="key", own_model=None
+            )
+        ),
+    )
     monkeypatch.setattr(
         adapter.mps_service_key_client,
         "create_agent_builder_completion",

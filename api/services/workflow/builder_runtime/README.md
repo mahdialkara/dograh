@@ -83,9 +83,29 @@ planning is over.
 | `conversations.py` | Rollover, history, continue, undo, restore, notes and checklist |
 | `receipts.py` | What ran in a turn, and the status line under a reply |
 | `tool_errors.py` | Typed tool failures |
+| `model.py` | Where inference goes: the organisation's Dograh key through MPS, or without one its own default text model (OpenAI Chat Completions providers) |
 | `execution.py` | Durable admission, worker, events |
 | `tracing.py` | One trace per user turn |
 | `evals/` | Eval cases, code graders, live runner |
+
+### Where the model runs
+
+Each model call resolves its target again, so a key added or replaced anywhere
+applies to a resumed conversation and no credential enters a checkpoint:
+
+1. **A Dograh key** (a connected account, or the Dograh models of the default
+   configuration). MPS is called with it and owns model selection and billing.
+2. **Otherwise, the organisation's own default text model**, when its provider
+   serves the OpenAI Chat Completions API (`openai`, `openrouter`, `groq`,
+   `atlascloud`, `hopper`, `speaches`, `huggingface`, `minimax`, `sarvam`) and
+   the endpoint passes the same destination rules as a call. Google, Vertex,
+   Azure and Bedrock have their own APIs and are not called from here. The
+   call carries no Dograh metadata and no cache markers, which only MPS is
+   known to accept; usage is still recorded on the trace.
+3. **Otherwise the turn is refused** before anything is stored.
+
+The model must support tool calling; one that does not answers with HTTP 400
+or 422, which the builder reports with that hint.
 
 ## Specialists and toolkits
 
