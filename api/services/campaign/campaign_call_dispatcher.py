@@ -25,7 +25,6 @@ from api.services.campaign.errors import (
     ConcurrentSlotAcquisitionError,
 )
 from api.services.campaign.traffic_split import campaign_split, pick_variant
-from api.services.quota_service import authorize_workflow_run_start
 from api.services.telephony.outbound_call import OutboundAttempt
 from api.services.workflow.initial_context import merge_external_initial_context
 from api.services.workflow.run_creation import prepare_workflow_run_inputs
@@ -368,32 +367,6 @@ class CampaignCallDispatcher:
                     run_id=workflow_run.id,
                     gathered_context={"call_tags": ["retry", f"retry_reason_{reason}"]},
                 )
-            quota = await authorize_workflow_run_start(
-                workflow_id=workflow_id,
-                organization_id=campaign.organization_id,
-                workflow_run_id=workflow_run.id,
-            )
-            if not quota.has_quota:
-                if quota.status_code in (429, 503):
-                    raise CampaignAdmissionDeferred(
-                        quota.error_message, quota.retry_after or 30
-                    )
-                if quota.status_code == 403 and quota.error_code == "admission_denied":
-                    try:
-                        await db_client.pause_running_campaign(
-                            campaign.id, campaign.organization_id
-                        )
-                    except Exception as exc:
-                        logger.exception(
-                            "Could not pause campaign {} after denial", campaign.id
-                        )
-                        # The pause did not persist. Back off before retrying the
-                        # denial instead of immediately reclaiming the contact.
-                        raise CampaignAdmissionDeferred(
-                            "Campaign pause unavailable", 60
-                        ) from exc
-                    raise CampaignDispatchPaused(quota.error_message)
-                raise ValueError(quota.error_message or "Quota exceeded")
 
             backend_endpoint, _ = await get_backend_endpoints()
             webhook_url = (

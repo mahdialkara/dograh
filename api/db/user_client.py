@@ -3,10 +3,15 @@ from datetime import datetime, timezone
 
 from sqlalchemy import func, update
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.future import select
 
 from api.db.base_client import BaseDBClient
 from api.db.models import UserConfigurationModel, UserModel
+
+
+class DuplicateEmailError(Exception):
+    """An account with that email already exists."""
 
 
 class UserClient(BaseDBClient):
@@ -177,6 +182,11 @@ class UserClient(BaseDBClient):
                 password_hash=password_hash,
             )
             session.add(user)
-            await session.commit()
+            try:
+                await session.commit()
+            except IntegrityError as exc:
+                # Two requests racing to create the same account: one wins.
+                await session.rollback()
+                raise DuplicateEmailError() from exc
             await session.refresh(user)
             return user

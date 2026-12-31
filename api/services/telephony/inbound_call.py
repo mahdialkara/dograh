@@ -14,14 +14,9 @@ from api.services.call_concurrency import (
     WorkflowRunSlotAlreadyBoundError,
     call_concurrency,
 )
-from api.services.quota_service import authorize_workflow_run_start
 from api.services.telephony.base import NormalizedInboundData
 from api.services.workflow.run_creation import prepare_workflow_run_inputs
 from api.services.workflow_run_failure import mark_workflow_run_failed
-
-
-class InboundQuotaExceeded(Exception):
-    """Reject at the protocol boundary after recording the quota failure."""
 
 
 class InboundCallEnded(Exception):
@@ -131,20 +126,13 @@ async def admit_inbound_call(
             await before_bind()
         await call_concurrency.bind_workflow_run(slot, run.id)
         bound = True
-        quota = await authorize_workflow_run_start(
-            workflow_id=workflow.id,
-            organization_id=organization_id,
-            workflow_run_id=run.id,
-        )
-        if not quota.has_quota:
-            raise InboundQuotaExceeded(quota.error_message or "Quota exceeded")
         yield run
     except (Exception, asyncio.CancelledError) as exc:
         try:
             if run is not None:
                 reason = (
                     str(exc)
-                    if isinstance(exc, (InboundCallEnded, InboundQuotaExceeded))
+                    if isinstance(exc, InboundCallEnded)
                     else "Inbound call failed to start"
                 )
                 await mark_workflow_run_failed(

@@ -6,7 +6,6 @@ import { useOrgConfig } from "@/context/OrgConfigContext";
 
 import { LLMConfigurationPage } from "./LLMConfigurationPage";
 import { ModelConfigurationPage } from "./ModelConfigurationPage";
-import { chooseMode, selectOption } from "./test-helpers";
 import type { ModelConnectionCatalog, NamedModelConfiguration, ProviderConnection } from "./types";
 import { useModelConnections } from "./useModelConnections";
 
@@ -20,10 +19,10 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn() } }));
 
 const provider = { credential_fields: {}, connection_fields: {}, settings_schema: { properties: {} } };
 const catalog: ModelConnectionCatalog = { services: {
-    llm: { dograh: provider, openai: provider }, stt: { dograh: provider, openai: provider }, embeddings: { dograh: provider },
-    tts: { openai: provider, dograh: { ...provider, settings_schema: { properties: { voice: { type: "string", title: "Voice", default: "alice-id", voice_catalog: "dialog", allow_custom_input: true } } } } },
+    llm: { sarvam: provider, openai: provider }, stt: { sarvam: provider, openai: provider }, embeddings: { sarvam: provider },
+    tts: { openai: provider, sarvam: { ...provider, settings_schema: { properties: { voice: { type: "string", title: "Voice", default: "alice-id", voice_catalog: "dialog", allow_custom_input: true } } } } },
 } };
-const connections: ProviderConnection[] = ["Primary", "Secondary"].map(name => ({ uuid: name, name, provider: "dograh", is_active: true, revision: 1, connection_settings: {}, configured_credentials: ["api_key"] }));
+const connections: ProviderConnection[] = ["Primary", "Secondary"].map(name => ({ uuid: name, name, provider: "sarvam", is_active: true, revision: 1, connection_settings: {}, configured_credentials: ["api_key"] }));
 const openai: ProviderConnection = { ...connections[0], uuid: "openai", name: "OpenAI", provider: "openai" };
 const service = { provider_connection_uuid: "Primary", settings: {} };
 const configuration: NamedModelConfiguration = { uuid: "sales", name: "Sales", is_active: true, revision: 4, configuration: { version: 3, mode: "pipeline", llm: service, stt: service, tts: { ...service, settings: { voice: "alice-id" } }, embeddings: service } };
@@ -36,12 +35,14 @@ const audio = vi.fn(function () { return { play, pause }; });
 
 beforeEach(() => {
     vi.clearAllMocks();
+    // The bubble inputs measure themselves; jsdom has no layout.
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
     vi.stubGlobal("Audio", audio);
     vi.mocked(useModelConnections).mockReturnValue({ catalog, connections: [...connections, openai], configurations: [configuration], defaultUuid: "sales", loading: false, error: null, reload, addConnection: vi.fn() });
     vi.mocked(useOrgConfig).mockReturnValue({ refreshConfig } as unknown as ReturnType<typeof useOrgConfig>);
     vi.mocked(createNamedModelConfiguration).mockResolvedValue({ data: { ...configuration, uuid: "new-configuration" } } as never);
     vi.mocked(updateNamedModelConfiguration).mockResolvedValue({ data: configuration } as never);
-    vi.mocked(getVoicesApiV1UserConfigurationsVoicesProviderGet).mockResolvedValue({ data: { provider: "dograh", voices } } as never);
+    vi.mocked(getVoicesApiV1UserConfigurationsVoicesProviderGet).mockResolvedValue({ data: { provider: "sarvam", voices } } as never);
 });
 
 describe("model configuration pages", () => {
@@ -80,7 +81,7 @@ describe("model configuration pages", () => {
         expect(vi.mocked(updateNamedModelConfiguration).mock.calls[1][0]?.body?.revision).toBe(updated.revision);
     });
 
-    it("edits on a page and previews, cancels, and selects Dograh voices in a single dialog", async () => {
+    it("edits on a page and previews, cancels, and selects catalog voices in a single dialog", async () => {
         render(<ModelConfigurationPage configurationUuid="sales" />);
         expect(screen.getByRole("heading", { name: "Edit Model Configuration" })).toBeDefined();
         expect(screen.queryByRole("dialog")).toBeNull();
@@ -109,11 +110,11 @@ describe("model configuration pages", () => {
         expect(screen.queryByRole("dialog")).toBeNull();
         if (duplicateUuid) expect((screen.getByLabelText("Configuration name") as HTMLInputElement).value).toBe("Sales (copy)");
         fireEvent.change(screen.getByLabelText("Configuration name"), { target: { value: "Managed Support" } });
-        selectOption("Dograh account", "Secondary");
         fireEvent.click(screen.getByRole("button", { name: "Save Configuration" }));
         await waitFor(() => expect(replace).toHaveBeenCalledWith("/model-configurations/new-configuration"));
         const body = vi.mocked(createNamedModelConfiguration).mock.calls[0][0]?.body;
-        for (const role of ["llm", "stt", "tts", "embeddings"] as const) expect(body?.configuration[role]?.provider_connection_uuid).toBe("Secondary");
+        // A new configuration starts on the account's first connection per service.
+        for (const role of ["llm", "stt", "tts"] as const) expect(body?.configuration[role]?.provider_connection_uuid).toBe("Primary");
         expect(body?.name).toBe("Managed Support");
         expect(updateNamedModelConfiguration).not.toHaveBeenCalled();
     });
@@ -140,28 +141,22 @@ describe("model configuration pages", () => {
 
 it("saves the current configuration before opening its fallback URL", async () => {
     render(<ModelConfigurationPage configurationUuid="sales" />);
-    expect(screen.queryByRole("button", { name: "Configure fallbacks" })).toBeNull();
-    chooseMode("BYOK");
+    expect(screen.getByRole("button", { name: "Configure fallbacks" })).toBeDefined();
     fireEvent.change(screen.getByLabelText("Configuration name"), { target: { value: "Updated sales" } });
     fireEvent.click(screen.getByRole("button", { name: "Configure fallbacks" }));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/model-configurations/sales/llm"));
     expect(vi.mocked(updateNamedModelConfiguration).mock.calls[0][0]?.body?.name).toBe("Updated sales");
 });
 
-it.each(["dograh", "cascade", "realtime"] as const)("guards the direct fallback URL in %s mode", mode => {
+it.each(["cascade", "realtime"] as const)("shows the fallback editor in %s mode", mode => {
     const saved: NamedModelConfiguration = { ...configuration, configuration: {
         ...configuration.configuration,
         mode: mode === "realtime" ? "realtime" : "pipeline",
-        llm: mode === "dograh" ? service : { provider_connection_uuid: openai.uuid, settings: {} },
+        llm: { provider_connection_uuid: openai.uuid, settings: {} },
     } };
     vi.mocked(useModelConnections).mockReturnValue({ catalog, connections: [...connections, openai], configurations: [saved], defaultUuid: "sales", loading: false, error: null, reload, addConnection: vi.fn() });
     render(<LLMConfigurationPage configurationUuid="sales" />);
     expect(screen.getByRole("link", { name: "Back to model configuration" }).getAttribute("href")).toBe("/model-configurations/sales");
-    if (mode === "dograh") {
-        expect(screen.getByRole("alert").textContent).toContain("unavailable in Dograh mode");
-        expect(screen.queryByRole("button", { name: "Save fallbacks" })).toBeNull();
-    } else {
-        expect(screen.getByRole("button", { name: "Save fallbacks" })).toBeDefined();
-        if (mode === "realtime") expect(screen.getByText(/These rules apply to the separate text LLM/)).toBeDefined();
-    }
+    expect(screen.getByRole("button", { name: "Save fallbacks" })).toBeDefined();
+    if (mode === "realtime") expect(screen.getByText(/These rules apply to the separate text LLM/)).toBeDefined();
 });

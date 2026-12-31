@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cleanConfiguration, cleanSettings, compatibleConnections, configurationForMode, configurationMode, fieldForModel, resetDependentFields, selectionForConnection } from "./configuration";
+import { cleanConfiguration, cleanSettings, compatibleConnections, configurationForMode, fieldForModel, resetDependentFields, selectionForConnection } from "./configuration";
 import type { ConfigurationSpec, ModelConnectionCatalog, ProviderConnection } from "./types";
 
 const connection = (uuid: string, provider: string): ProviderConnection => ({ uuid, provider, name: uuid, connection_settings: {}, configured_credentials: ["api_key"], revision: 1, is_active: true });
@@ -32,16 +32,6 @@ describe("model connection editor settings", () => {
         expect(cleanConfiguration(realtime, shared, [account]).realtime).toEqual(realtime.realtime);
     });
 
-    it("preserves mixed managed and external providers on a rename-only save", () => {
-        const available = [...connections, connection("managed", "dograh")];
-        const mixed: ConfigurationSpec = { ...base, llm: { provider_connection_uuid: "managed", settings: {} }, embeddings: null };
-        expect(configurationMode(mixed, available)).toBe("cascade");
-        const cleaned = cleanConfiguration(mixed, catalog, available);
-        expect(cleaned.llm.provider_connection_uuid).toBe("managed");
-        expect(cleaned.stt?.provider_connection_uuid).toBe(base.stt?.provider_connection_uuid);
-        expect(cleaned.tts?.provider_connection_uuid).toBe(base.tts?.provider_connection_uuid);
-        expect(cleaned.embeddings).toBeNull();
-    });
 
     it("filters connections by the selected service's required credentials", () => {
         const google = { ...connections[2], configured_credentials: [] };
@@ -104,17 +94,13 @@ describe("model connection editor settings", () => {
         expect(result).toHaveProperty("llm");
     });
 
-    it("preserves fallback rules between Cascade and Realtime and clears them for Dograh", () => {
-        const available = [...connections, connection("dograh", "dograh")];
+    it("preserves fallback rules between Cascade and Realtime", () => {
+        const available = connections;
         const configured: ConfigurationSpec = { ...base, llm_fallback: { version: 1, rules: [{ condition: { type: "error" }, target: { provider_connection_uuid: "google", settings: {} } }] } };
         const realtime = configurationForMode("realtime", configured, catalog, available);
         expect(cleanConfiguration(realtime, catalog, available).llm_fallback).toEqual(configured.llm_fallback);
         const cascade = configurationForMode("cascade", realtime, catalog, available);
         expect(cleanConfiguration(cascade, catalog, available).llm_fallback).toEqual(configured.llm_fallback);
-        const dograh = configurationForMode("dograh", cascade, catalog, available);
-        expect(dograh).not.toHaveProperty("llm_fallback");
-        expect(cleanConfiguration({ ...dograh, llm_fallback: configured.llm_fallback }, catalog, available)).not.toHaveProperty("llm_fallback");
-        expect(configurationForMode("cascade", dograh, catalog, available).llm_fallback).toBeUndefined();
     });
 
     it("applies the selected endpoint's constraints when saving a custom model", () => {

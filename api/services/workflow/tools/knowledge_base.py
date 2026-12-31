@@ -29,7 +29,6 @@ async def retrieve_from_knowledge_base(
     embeddings_provider: Optional[str] = None,
     embeddings_endpoint: Optional[str] = None,
     embeddings_api_version: Optional[str] = None,
-    correlation_id: Optional[str] = None,
     tracing_context=None,
 ) -> Dict[str, Any]:
     """Retrieve relevant information from the knowledge base using vector similarity search.
@@ -76,7 +75,6 @@ async def retrieve_from_knowledge_base(
                 embeddings_provider,
                 embeddings_endpoint,
                 embeddings_api_version,
-                correlation_id,
             )
 
         # Create span with parent context
@@ -114,7 +112,6 @@ async def retrieve_from_knowledge_base(
                         embeddings_provider,
                         embeddings_endpoint,
                         embeddings_api_version,
-                        correlation_id,
                     )
 
                     # Add result metadata to span
@@ -192,7 +189,6 @@ async def retrieve_from_knowledge_base(
                 embeddings_provider,
                 embeddings_endpoint,
                 embeddings_api_version,
-                correlation_id,
             )
     else:
         # Tracing is disabled - perform retrieval without tracing
@@ -207,7 +203,6 @@ async def retrieve_from_knowledge_base(
             embeddings_provider,
             embeddings_endpoint,
             embeddings_api_version,
-            correlation_id,
         )
 
 
@@ -222,7 +217,6 @@ async def _perform_retrieval(
     embeddings_provider: Optional[str] = None,
     embeddings_endpoint: Optional[str] = None,
     embeddings_api_version: Optional[str] = None,
-    correlation_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Internal function to perform the actual retrieval operation.
 
@@ -263,8 +257,6 @@ async def _perform_retrieval(
                     "Model Configurations > Embedding."
                 )
 
-            # Search runs inside a workflow run: reuse the run's MPS correlation
-            # id. The Dograh-managed path forwards it via request metadata.
             embedding_service = await build_embedding_service(
                 db_client=db_client,
                 provider=embeddings_provider,
@@ -273,7 +265,6 @@ async def _perform_retrieval(
                 base_url=embeddings_base_url,
                 endpoint=embeddings_endpoint,
                 api_version=embeddings_api_version,
-                correlation_id=correlation_id,
             )
 
             async with aclosing(embedding_service):

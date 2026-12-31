@@ -15,10 +15,6 @@ _OFFER = {"pc_id": "PC-abc123", "sdp": "v=0\r\n", "type": "offer"}
 _USER = SimpleNamespace(id=8267, provider_id="user_x")
 
 
-def _quota_ok():
-    return SimpleNamespace(has_quota=True, error_code=None, error_message=None)
-
-
 def _run(*, is_completed: bool):
     return SimpleNamespace(is_completed=is_completed, initial_context={})
 
@@ -36,10 +32,6 @@ async def _offer(
         patch(
             "api.routes.webrtc_signaling.call_concurrency",
             concurrency if concurrency is not None else MagicMock(),
-        ),
-        patch(
-            "api.routes.webrtc_signaling.authorize_workflow_run_start",
-            AsyncMock(return_value=_quota_ok()),
         ),
         patch(
             "api.routes.webrtc_signaling.db_client.get_workflow_run",

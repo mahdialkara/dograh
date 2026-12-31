@@ -204,26 +204,6 @@ async def test_stale_revision_is_rejected_before_probing(api):
 
 
 @pytest.mark.asyncio
-async def test_dograh_checks_keep_organization_context(api, monkeypatch):
-    validate = Mock(return_value=True)
-    monkeypatch.setattr(
-        check_validity.mps_service_key_client, "validate_service_key", validate
-    )
-    response = await api.client.post(
-        "/model-connections/provider-connections",
-        json={
-            "name": "Dograh",
-            "provider": "dograh",
-            "credentials": {"api_key": "mps-valid"},
-        },
-    )
-    assert response.status_code == 201
-    validate.assert_called_once_with(
-        "mps-valid", organization_id=7, created_by="user-7"
-    )
-
-
-@pytest.mark.asyncio
 async def test_every_bad_key_is_reported_without_exposing_the_pool(api):
     response = await api.client.post(
         "/model-connections/provider-connections",

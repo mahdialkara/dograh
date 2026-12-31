@@ -3,7 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
-from api.schemas.auth import UserResponse
+from api.schemas.auth import MIN_PASSWORD_LENGTH, UserResponse
 
 
 class WorkspaceSummary(BaseModel):
@@ -58,6 +58,45 @@ class MemberResponse(BaseModel):
 
 class MembersResponse(BaseModel):
     members: list[MemberResponse]
+
+
+class CreatedMemberResponse(MemberResponse):
+    # True when this call made the account; False when it added an existing one.
+    account_created: bool = False
+
+
+class CreateMemberRequest(BaseModel):
+    """An admin giving someone access to this workspace."""
+
+    email: EmailStr
+    name: str | None = Field(default=None, max_length=80)
+    # Required to create the account. Must be left out for an existing one, so
+    # adding a person can never silently replace their password.
+    password: str | None = None
+    # Defaults to the workspace's default member role.
+    role: str | None = None
+
+    @field_validator("password")
+    @classmethod
+    def password_min_length(cls, v: str | None) -> str | None:
+        if v is not None and len(v) < MIN_PASSWORD_LENGTH:
+            raise ValueError(
+                f"Password must be at least {MIN_PASSWORD_LENGTH} characters"
+            )
+        return v
+
+
+class ResetMemberPasswordRequest(BaseModel):
+    password: str
+
+    @field_validator("password")
+    @classmethod
+    def password_min_length(cls, v: str) -> str:
+        if len(v) < MIN_PASSWORD_LENGTH:
+            raise ValueError(
+                f"Password must be at least {MIN_PASSWORD_LENGTH} characters"
+            )
+        return v
 
 
 class SwitchWorkspaceRequest(BaseModel):

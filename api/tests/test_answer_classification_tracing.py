@@ -89,7 +89,6 @@ async def test_factory_classifier_follows_call_and_current_turn(
         start_node=None,
         context=LLMContext(),
         user_config=None,
-        correlation_id="test-run",
         get_parent_context=engine._get_otel_context,
     )
     # Runtime tracing is installed after supervisor construction. Resolve it at

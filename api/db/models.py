@@ -316,48 +316,6 @@ class OrganizationModel(Base):
         String, nullable=False, default="admin", server_default=text("'admin'")
     )
 
-    # Deprecated: MPS owns quota and credit ledger state.
-    quota_type = Column(
-        Enum("monthly", "annual", name="quota_type"),
-        nullable=False,
-        default="monthly",
-        server_default=text("'monthly'::quota_type"),
-        comment="Deprecated. MPS owns quota and credit ledger state.",
-        info={"deprecated": True},
-    )
-    quota_dograh_tokens = Column(
-        Integer,
-        nullable=False,
-        default=0,
-        server_default=text("0"),
-        comment="Deprecated. MPS owns quota and credit ledger state.",
-        info={"deprecated": True},
-    )
-    quota_reset_day = Column(
-        Integer,
-        nullable=False,
-        default=1,
-        server_default=text("1"),
-        comment="Deprecated. MPS owns quota and credit ledger state.",
-        info={"deprecated": True},
-    )
-    quota_start_date = Column(
-        DateTime(timezone=True),
-        nullable=True,
-        comment="Deprecated. MPS owns quota and credit ledger state.",
-        info={"deprecated": True},
-    )
-    quota_enabled = Column(
-        Boolean,
-        nullable=False,
-        default=False,
-        server_default=text("false"),
-        comment="Deprecated. MPS owns quota and credit ledger state.",
-        info={"deprecated": True},
-    )
-
-    price_per_second_usd = Column(Float, nullable=True)
-
     # Relationships
     users = relationship(
         "UserModel",
@@ -365,9 +323,6 @@ class OrganizationModel(Base):
         back_populates="organizations",
     )
     integrations = relationship("IntegrationModel", back_populates="organization")
-    usage_cycles = relationship(
-        "OrganizationUsageCycleModel", back_populates="organization"
-    )
     configurations = relationship(
         "OrganizationConfigurationModel", back_populates="organization"
     )
@@ -654,17 +609,6 @@ class TelephonyTrunkModel(Base):
     )
 
 
-# Keep this predicate identical in the sweep and partial index, even on
-# generic plans. Older JSON documents can contain escaped NULs anywhere,
-# which PostgreSQL cannot extract. Substitute only in the lookup expression.
-_PHONE_JSON = r"replace(extra_metadata::text, '\u0000', '\ufffd')::json"
-OPEN_NUMBER_RENTALS = f"""
-    COALESCE({_PHONE_JSON} #>> '{{provider,rental,rental_id}}',
-             {_PHONE_JSON} #>> '{{provider,rental,idempotency_key}}') IS NOT NULL
-    AND COALESCE({_PHONE_JSON} #>> '{{provider,rental,status}}', '') NOT IN ('released', 'failed')
-"""
-
-
 class TelephonyPhoneNumberModel(Base):
     __tablename__ = "telephony_phone_numbers"
 
@@ -729,12 +673,6 @@ class TelephonyPhoneNumberModel(Base):
             name="uq_phone_numbers_org_address",
         ),
         Index("ix_phone_numbers_config", "telephony_configuration_id"),
-        Index(
-            "idx_phone_numbers_open_rentals",
-            "telephony_configuration_id",
-            "organization_id",
-            postgresql_where=text(OPEN_NUMBER_RENTALS),
-        ),
         Index(
             "ix_phone_numbers_workflow",
             "inbound_workflow_id",
@@ -1108,56 +1046,6 @@ class WorkflowRunTextSessionModel(Base):
     )
 
     __table_args__ = (Index("ix_workflow_run_text_sessions_updated_at", "updated_at"),)
-
-
-class OrganizationUsageCycleModel(Base):
-    """
-    This model is used to track reporting aggregates for an organization for a given
-    usage cycle. Quota fields on this model are deprecated; MPS owns quota and
-    credit ledger state.
-    """
-
-    __tablename__ = "organization_usage_cycles"
-
-    id = Column(Integer, primary_key=True, index=True)
-    organization_id = Column(Integer, ForeignKey("organizations.id"), nullable=False)
-    period_start = Column(DateTime(timezone=True), nullable=False)
-    period_end = Column(DateTime(timezone=True), nullable=False)
-    quota_dograh_tokens = Column(
-        Integer,
-        nullable=False,
-        comment="Deprecated. MPS owns quota and credit ledger state.",
-        info={"deprecated": True},
-    )
-    used_dograh_tokens = Column(Float, nullable=False, default=0)
-    total_duration_seconds = Column(
-        Integer, nullable=False, default=0, server_default=text("0")
-    )
-    # New USD tracking fields
-    used_amount_usd = Column(Float, nullable=True, default=0)
-    quota_amount_usd = Column(
-        Float,
-        nullable=True,
-        comment="Deprecated. MPS owns quota and credit ledger state.",
-        info={"deprecated": True},
-    )
-    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
-    updated_at = Column(
-        DateTime(timezone=True),
-        default=lambda: datetime.now(UTC),
-        onupdate=lambda: datetime.now(UTC),
-    )
-
-    # Relationships
-    organization = relationship("OrganizationModel", back_populates="usage_cycles")
-
-    # Constraints and indexes
-    __table_args__ = (
-        UniqueConstraint(
-            "organization_id", "period_start", "period_end", name="unique_org_period"
-        ),
-        Index("idx_usage_cycles_org_period", "organization_id", "period_end"),
-    )
 
 
 class CampaignModel(Base):

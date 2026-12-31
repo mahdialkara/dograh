@@ -6,23 +6,21 @@ from loguru import logger
 from pydantic import BaseModel
 
 from api.routes.agent_stream import router as agent_stream_router
+from api.routes.agent_runs import router as agent_runs_router
 from api.routes.auth import router as auth_router
 from api.routes.campaign import router as campaign_router
 from api.routes.credentials import router as credentials_router
-from api.routes.dograh_account_connect import router as dograh_account_connect_router
 from api.routes.folder import router as folder_router
 from api.routes.knowledge_base import router as knowledge_base_router
 from api.routes.model_connections import router as model_connections_router
 from api.routes.node_types import router as node_types_router
 from api.routes.organization import router as organization_router
-from api.routes.organization_usage import router as organization_usage_router
 from api.routes.public_agent import router as public_agent_router
 from api.routes.public_download import router as public_download_router
 from api.routes.public_embed import router as public_embed_router
 from api.routes.public_embed_chat import router as public_embed_chat_router
 from api.routes.reports import router as reports_router
 from api.routes.s3_signed_url import router as s3_router
-from api.routes.service_keys import router as service_keys_router
 from api.routes.superuser import router as superuser_router
 from api.routes.telephony import router as telephony_router
 from api.routes.tool import router as tool_router
@@ -56,10 +54,8 @@ router.include_router(tool_router)
 router.include_router(organization_router)
 router.include_router(model_connections_router)
 router.include_router(s3_router)
-router.include_router(service_keys_router)
-router.include_router(dograh_account_connect_router)
-router.include_router(organization_usage_router)
 router.include_router(reports_router)
+router.include_router(agent_runs_router)
 router.include_router(webrtc_signaling_router)
 router.include_router(turn_credentials_router)
 router.include_router(public_embed_router)

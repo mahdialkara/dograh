@@ -6,11 +6,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from api.schemas.ai_model_configuration import EffectiveAIModelConfiguration
-from api.services.configuration.ai_model_configuration import dograh_embeddings_base_url
-from api.services.configuration.registry import (
-    DograhEmbeddingsConfiguration,
-    OpenAIEmbeddingsConfiguration,
-)
+from api.services.configuration.registry import OpenAIEmbeddingsConfiguration
 from api.services.workflow import pipecat_engine
 
 
@@ -27,7 +23,7 @@ def engine_stub():
         active_agent=None,
         _get_organization_id=AsyncMock(return_value=7),
         _get_otel_context=lambda: None,
-        _call_context_vars={"mps_correlation_id": "authorized-run"},
+        _call_context_vars={},
         _embeddings_api_key="legacy-key",
         _embeddings_model="legacy-model",
         _embeddings_base_url=None,
@@ -44,7 +40,7 @@ async def test_registered_kb_callback_uses_captured_visit_not_active_agent(monke
     engine = engine_stub()
     destination = agent(
         EffectiveAIModelConfiguration(
-            embeddings=DograhEmbeddingsConfiguration(api_key="selected-key")
+            embeddings=OpenAIEmbeddingsConfiguration(api_key="selected-key")
         )
     )
     await pipecat_engine.PipecatEngine._register_knowledge_base_function(
@@ -64,9 +60,11 @@ async def test_registered_kb_callback_uses_captured_visit_not_active_agent(monke
     assert arguments["organization_id"] == 7
     assert arguments["document_uuids"] == ["destination-document"]
     assert arguments["embeddings_api_key"] == "selected-key"
-    assert arguments["embeddings_model"] == "dograh_embedding_v1"
-    assert arguments["embeddings_base_url"] == dograh_embeddings_base_url()
-    assert arguments["correlation_id"] == "authorized-run"
+    selected = destination.user_config.embeddings
+    assert arguments["embeddings_model"] == selected.model
+    # No custom endpoint configured, so the provider's own is used.
+    assert arguments["embeddings_base_url"] is None
+    assert "correlation_id" not in arguments
     result.assert_awaited_once_with({"chunks": []})
 
 

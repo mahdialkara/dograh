@@ -77,22 +77,19 @@ async def test_outbound_rejection_is_distinct_from_a_missing_id():
     db.record_uncertain_outbound_call.assert_awaited_once()
 
 
-@pytest.mark.parametrize("when", ["create", "bind", "quota", "handoff"])
+@pytest.mark.parametrize("when", ["create", "bind", "handoff"])
 async def test_cancelled_admission_releases_only_its_own_slot(monkeypatch, when):
     slots = AsyncMock()
     slots.acquire_org_slot.return_value = "reservation"
     failed = AsyncMock()
-    quota = AsyncMock(return_value=SimpleNamespace(has_quota=True))
     monkeypatch.setattr(inbound_call, "call_concurrency", slots)
     monkeypatch.setattr(inbound_call, "mark_workflow_run_failed", failed)
-    monkeypatch.setattr(inbound_call, "authorize_workflow_run_start", quota)
     db = AsyncMock()
     db.create_workflow_run.return_value = SimpleNamespace(id=34)
     if when != "handoff":
         {
             "create": db.create_workflow_run,
             "bind": slots.bind_workflow_run,
-            "quota": quota,
         }[when].side_effect = asyncio.CancelledError
     call = inbound_call.InboundCall(
         "example", "carrier", {"telephony_configuration_id": 4}
@@ -103,7 +100,7 @@ async def test_cancelled_admission_releases_only_its_own_slot(monkeypatch, when)
             assert when == "handoff"
             raise asyncio.CancelledError
     assert failed.await_count == int(when != "create")
-    if when in {"quota", "handoff"}:
+    if when == "handoff":
         slots.unregister_active_call.assert_awaited_once_with(34)
         slots.release_slot.assert_not_awaited()
     else:
@@ -117,12 +114,7 @@ def test_provider_packages_delegate_admission_and_scheduling():
     from pathlib import Path
 
     providers = Path(inbound_call.__file__).parent / "providers"
-    reserved = {
-        "create_workflow_run",
-        "acquire_org_slot",
-        "authorize_workflow_run_start",
-        "cron",
-    }
+    reserved = {"create_workflow_run", "acquire_org_slot", "cron"}
     violations = []
     for source in providers.rglob("*.py"):
         for node in ast.walk(ast.parse(source.read_text())):

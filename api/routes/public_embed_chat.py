@@ -29,7 +29,6 @@ from api.services.workflow.embed_session_service import (
 from api.services.workflow.embed_text_chat_service import (
     EmbedChatCompletedError,
     EmbedChatModeError,
-    EmbedChatQuotaExceededError,
     EmbedChatRateLimitExceededError,
     EmbedChatSessionNotFoundError,
     EmbedChatTurnLimitExceededError,
@@ -174,8 +173,6 @@ async def _post_public_chat_message(
         ) from e
     except EmbedChatRateLimitExceededError as e:
         raise HTTPException(status_code=429, detail=str(e)) from e
-    except EmbedChatQuotaExceededError as e:
-        raise HTTPException(status_code=402, detail=str(e)) from e
     except EmbedChatTurnLimitExceededError as e:
         raise HTTPException(
             status_code=429, detail="Message limit reached for this conversation"

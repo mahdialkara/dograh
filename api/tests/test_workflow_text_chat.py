@@ -266,11 +266,6 @@ async def _run_completion_worker(run_id: int, llm: _CompletionWorkerLLM) -> None
             AsyncMock(),
         ),
         patch(
-            "api.tasks.workflow_completion."
-            "report_completed_workflow_run_platform_usage",
-            AsyncMock(),
-        ),
-        patch(
             "api.tasks.workflow_completion.sync_external_pbx_call_record",
             AsyncMock(),
         ),
@@ -583,7 +578,6 @@ async def test_text_chat_pre_call_fetch_hydrates_initial_context_once(
                     "llm_provider": "fetched-provider",
                     "llm_model": "fetched-model",
                 },
-                "mps_correlation_id": "fetched-correlation-id",
             },
             outcome="completed",
         )
@@ -605,10 +599,6 @@ async def test_text_chat_pre_call_fetch_hydrates_initial_context_once(
             patch(
                 "api.services.workflow.text_chat_runner.execute_pre_call_fetch_result",
                 new=pre_call_fetch,
-            ),
-            patch(
-                "api.services.managed_model_services.ensure_mps_correlation_id",
-                new=AsyncMock(return_value="run-correlation-id"),
             ),
             patch(
                 "api.services.workflow.text_chat_runner.db_client.has_active_recordings",
@@ -660,9 +650,6 @@ async def test_text_chat_pre_call_fetch_hydrates_initial_context_once(
     assert fetch_kwargs["call_context_vars"]["page_url"] == "https://dograh.com/pricing"
     # The models are only final after the fetch, so they are not in the request.
     assert "runtime_configuration" not in fetch_kwargs["call_context_vars"]
-    assert (
-        fetch_kwargs["call_context_vars"]["mps_correlation_id"] == "run-correlation-id"
-    )
 
     workflow_run = await db_session.get_workflow_run_by_id(created["workflow_run_id"])
     assert workflow_run is not None
@@ -676,7 +663,6 @@ async def test_text_chat_pre_call_fetch_hydrates_initial_context_once(
             "llm_model": "gpt-4.1",
             "llm_fallback": {"version": 1, "rules": []},
         },
-        "mps_correlation_id": "run-correlation-id",
     }
 
 
@@ -2950,9 +2936,7 @@ async def test_text_chat_session_creation_requires_selected_org_scope(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("setup_error", [False, True])
 async def test_text_chat_start_failure_closes_run_without_leaving_session(
-    setup_error,
     db_session,
     async_session,
     test_client_factory,
@@ -2979,52 +2963,23 @@ async def test_text_chat_start_failure_closes_run_without_leaving_session(
         db_session,
         async_session,
         workflow_definition=workflow_definition,
-        suffix="quota-create",
+        suffix="start-fails",
     )
 
-    request_id = str(uuid4())
 
-    async def deny(**kwargs):
-        assert (
-            await db_session.get_workflow_run_text_session_by_request_id(
-                workflow_id=workflow.id,
-                request_id=request_id,
-                organization_id=workflow.organization_id,
-            )
-            is None
-        )
-        return SimpleNamespace(has_quota=False, error_message="Quota exceeded")
-
-    authorize = AsyncMock(side_effect=deny)
     async with test_client_factory(user) as client:
-        with patch(
-            "api.routes.workflow_text_chat.authorize_workflow_run_start", authorize
-        ):
-            if setup_error:
-                from api.services.workflow.text_chat_session_service import (
-                    TextChatSessionRevisionConflictError,
-                )
+        from api.services.workflow.text_chat_session_service import (
+            TextChatSessionRevisionConflictError,
+        )
 
-                with patch(
-                    "api.routes.workflow_text_chat.initialize_text_chat_session",
-                    side_effect=TextChatSessionRevisionConflictError(0, 1),
-                ):
-                    create_response = await client.post(
-                        f"/api/v1/workflow/{workflow.id}/text-chat/sessions", json={}
-                    )
-                assert create_response.status_code == 409
-                authorize.assert_not_awaited()
-            else:
-                create_response = await client.post(
-                    f"/api/v1/workflow/{workflow.id}/text-chat/sessions",
-                    json={
-                        "request_id": request_id,
-                        "annotations": {"text_chat_request_id": request_id},
-                    },
-                )
-                assert create_response.status_code == 402
-                assert create_response.json()["detail"] == "Quota exceeded"
-                authorize.assert_awaited_once()
+        with patch(
+            "api.routes.workflow_text_chat.initialize_text_chat_session",
+            side_effect=TextChatSessionRevisionConflictError(0, 1),
+        ):
+            create_response = await client.post(
+                f"/api/v1/workflow/{workflow.id}/text-chat/sessions", json={}
+            )
+        assert create_response.status_code == 409
     runs, total_count = await db_session.get_workflow_runs_by_workflow_id(
         workflow.id,
         organization_id=workflow.organization_id,
@@ -3036,97 +2991,6 @@ async def test_text_chat_start_failure_closes_run_without_leaving_session(
         organization_id=workflow.organization_id,
     )
     assert text_session is None
-
-
-@pytest.mark.asyncio
-async def test_text_chat_append_rejects_quota_without_mutating_session(
-    db_session,
-    async_session,
-    test_client_factory,
-):
-    workflow_definition = {
-        "nodes": [
-            {
-                "id": "start",
-                "type": "startCall",
-                "position": {"x": 0, "y": 0},
-                "data": {
-                    "name": "Start",
-                    "prompt": "You are a helpful assistant.",
-                    "is_start": True,
-                    "allow_interrupt": False,
-                    "add_global_prompt": False,
-                },
-            }
-        ],
-        "edges": [],
-    }
-
-    user, workflow = await _create_user_and_workflow(
-        db_session,
-        async_session,
-        workflow_definition=workflow_definition,
-        suffix="quota-append",
-    )
-
-    llm = MockLLMService(
-        mock_steps=[
-            MockLLMService.create_text_chunks("Hello from the workflow tester.")
-        ],
-        chunk_delay=0.001,
-    )
-
-    async with test_client_factory(user) as client:
-        with (
-            patch(
-                "api.routes.workflow_text_chat.authorize_workflow_run_start",
-                new=AsyncMock(
-                    side_effect=[
-                        SimpleNamespace(has_quota=True, error_message=""),
-                        SimpleNamespace(
-                            has_quota=False,
-                            error_message="Quota exceeded on append",
-                        ),
-                    ]
-                ),
-            ),
-            patch(
-                "api.services.workflow.text_chat_runner.create_llm_service",
-                return_value=llm,
-            ),
-            patch(
-                "api.services.workflow.text_chat_runner.db_client.has_active_recordings",
-                new=AsyncMock(return_value=False),
-            ),
-        ):
-            create_response = await client.post(
-                f"/api/v1/workflow/{workflow.id}/text-chat/sessions",
-                json={},
-            )
-            assert create_response.status_code == 200
-            created = create_response.json()
-
-            append_response = await client.post(
-                f"/api/v1/workflow/{workflow.id}/text-chat/sessions/{created['workflow_run_id']}/messages",
-                json={
-                    "text": "This should be rejected",
-                    "expected_revision": created["revision"],
-                },
-            )
-            assert append_response.status_code == 402
-
-            session_response = await client.get(
-                f"/api/v1/workflow/{workflow.id}/text-chat/sessions/{created['workflow_run_id']}"
-            )
-            assert session_response.status_code == 200
-
-    session_payload = session_response.json()
-    assert append_response.json()["detail"] == "Quota exceeded on append"
-    assert session_payload["revision"] == created["revision"]
-    assert session_payload["session_data"]["turns"] == created["session_data"]["turns"]
-    assert (
-        session_payload["session_data"]["status"] == created["session_data"]["status"]
-    )
 
 
 @pytest.mark.asyncio

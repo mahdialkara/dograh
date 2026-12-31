@@ -10,9 +10,6 @@ from api.db import db_client
 from api.errors.failure import DograhFailure, ErrorSource, ErrorType, log_failure
 from api.services.telephony.external_pbx_writeback import sync_external_pbx_call_record
 from api.services.workflow.final_extraction import run_final_extraction
-from api.services.workflow_run_billing import (
-    report_completed_workflow_run_platform_usage,
-)
 from api.tasks.run_integrations import run_integrations_post_workflow_run
 
 
@@ -80,10 +77,6 @@ async def process_workflow_completion(_ctx, workflow_run_id: int):
         )
     operations.extend(
         [
-            (
-                "billing",
-                lambda: report_completed_workflow_run_platform_usage(workflow_run_id),
-            ),
             (
                 "integrations",
                 lambda: run_integrations_post_workflow_run(_ctx, workflow_run_id),

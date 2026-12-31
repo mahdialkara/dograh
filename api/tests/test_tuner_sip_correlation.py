@@ -152,10 +152,6 @@ async def test_inbound_metadata_survives_run_creation_and_tuner_delivery(provide
     call = InboundCall.from_webhook(normalized, 55, None)
     with (
         patch("api.services.telephony.inbound_call.call_concurrency", AsyncMock()),
-        patch(
-            "api.services.telephony.inbound_call.authorize_workflow_run_start",
-            AsyncMock(return_value=SimpleNamespace(has_quota=True)),
-        ),
     ):
         async with admit_inbound_call(
             SimpleNamespace(create_workflow_run=create_run), workflow, 11, call

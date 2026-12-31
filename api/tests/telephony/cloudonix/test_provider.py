@@ -259,102 +259,6 @@ async def test_preprocess_reuses_existing_domain_uuid_without_fetching():
 
 
 @pytest.mark.asyncio
-async def test_managed_preprocess_creates_app_and_sets_domain_default():
-    app_uuid = "33333333-3333-4333-8333-333333333333"
-    session = _TrunkSession(
-        get_responses=[_FakeResponse(200, [])],
-        post_response=_FakeResponse(
-            201,
-            {
-                "id": 5278,
-                "name": "dograh-111111111111411181111111",
-                "uuid": app_uuid,
-            },
-        ),
-        put_response=_FakeResponse(200, {"defaultApplication": 5278}),
-    )
-    credentials = {
-        "bearer_token": "domain-bearer",
-        "domain_id": "oss-dograh-123.cloudonix.net",
-        "domain_uuid": DOMAIN_UUID,
-        "managed_by": "dograh-mps",
-        "provisioning_id": "11111111-1111-4111-8111-111111111111",
-    }
-
-    with (
-        patch(
-            "api.services.telephony.providers.cloudonix.aiohttp.ClientSession",
-            return_value=session,
-        ),
-        patch(
-            "api.services.telephony.providers.cloudonix.get_backend_endpoints",
-            AsyncMock(
-                return_value=("https://api.example.com", "wss://api.example.com")
-            ),
-        ),
-    ):
-        result = await _preprocess_credentials_on_save(credentials)
-
-    collection = (
-        f"{CLOUDONIX_API_BASE_URL}/customers/self/domains/"
-        "oss-dograh-123.cloudonix.net/applications"
-    )
-    assert session.get_calls[0][0] == collection
-    assert session.post_calls[0][0] == collection
-    assert session.post_calls[0][1]["json"] == {
-        "name": "dograh-111111111111411181111111",
-        "type": "cxml",
-        "url": "https://api.example.com/api/v1/telephony/inbound/run",
-        "method": "POST",
-    }
-    assert session.put_calls[0][0] == (
-        f"{CLOUDONIX_API_BASE_URL}/customers/self/domains/oss-dograh-123.cloudonix.net"
-    )
-    assert session.put_calls[0][1]["json"] == {"defaultApplication": 5278}
-    assert result["application_id"] == 5278
-    assert result["application_uuid"] == app_uuid
-
-
-@pytest.mark.asyncio
-async def test_managed_preprocess_recovers_existing_app_without_duplicate_create():
-    app = {
-        "id": 5278,
-        "name": "dograh-111111111111411181111111",
-        "uuid": "33333333-3333-4333-8333-333333333333",
-    }
-    session = _TrunkSession(
-        get_responses=[_FakeResponse(200, [app])],
-        put_response=_FakeResponse(200, {"defaultApplication": 5278}),
-    )
-    credentials = {
-        "bearer_token": "domain-bearer",
-        "domain_id": "oss-dograh-123.cloudonix.net",
-        "domain_uuid": DOMAIN_UUID,
-        "managed_by": "dograh-mps",
-        "provisioning_id": "11111111-1111-4111-8111-111111111111",
-    }
-
-    with (
-        patch(
-            "api.services.telephony.providers.cloudonix.aiohttp.ClientSession",
-            return_value=session,
-        ),
-        patch(
-            "api.services.telephony.providers.cloudonix.get_backend_endpoints",
-            AsyncMock(
-                return_value=("https://api.example.com", "wss://api.example.com")
-            ),
-        ),
-    ):
-        result = await _preprocess_credentials_on_save(credentials)
-
-    assert session.post_calls == []
-    assert session.put_calls[0][1]["json"] == {"defaultApplication": 5278}
-    assert result["application_name"] == app["name"]
-    assert result["application_uuid"] == app["uuid"]
-
-
-@pytest.mark.asyncio
 async def test_update_preserves_server_managed_fields_for_same_domain():
     incoming_credentials = {
         "bearer_token": "secret-token",
@@ -402,8 +306,6 @@ async def test_update_refetches_server_managed_fields_when_domain_changes():
         "domain_uuid": DOMAIN_UUID,
         "application_id": 5278,
         "application_uuid": "stored-app-uuid",
-        "managed_by": "dograh-mps",
-        "provisioning_id": "22222222-2222-4222-8222-222222222222",
     }
 
     with patch(
@@ -421,8 +323,6 @@ async def test_update_refetches_server_managed_fields_when_domain_changes():
         "domain_id": "new-domain.cloudonix.net",
         "domain_uuid": new_domain_uuid,
         "application_name": "existing-app",
-        "managed_by": "dograh-mps",
-        "provisioning_id": "22222222-2222-4222-8222-222222222222",
     }
     assert session.get_calls[0][0].endswith(
         "/customers/self/domains/new-domain.cloudonix.net"
@@ -647,9 +547,6 @@ def test_cloudonix_metadata_leaves_outbound_trunks_to_the_dedicated_form():
         "application_id",
         "application_uuid",
         "application_keys",
-        "managed_by",
-        "managed_owner_id",
-        "provisioning_id",
     )
     assert SPEC.account_scoped_server_managed_credential_fields == (
         "domain_uuid",

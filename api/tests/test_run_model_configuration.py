@@ -247,52 +247,6 @@ async def test_pre_call_overrides_outside_the_visit_are_rejected_not_fatal(
 
 
 @pytest.mark.asyncio
-async def test_pre_call_overrides_cannot_switch_the_dograh_key(
-    catalog, run_state, failures
-):
-    catalog(connection(keys="root-key"), default=True)
-    unrelated = catalog(connection(keys="unrelated-key"))
-    pinned = await service.resolve_run_model_configuration(
-        organization_id=1, workflow_run=run_state
-    )
-    result = await service.apply_pre_call_model_overrides(
-        organization_id=1,
-        workflow_run=run_state,
-        run_model_configuration=pinned,
-        fetched=PreCallFetchResult(
-            model_overrides={"llm": {"provider_connection_uuid": unrelated.uuid}},
-            outcome="completed",
-        ),
-    )
-    assert result is None
-    assert "unrelated-key" not in str(failures.call_args)
-    assert failures.call_args.args[0].code == "pre-call-model-overrides-rejected"
-
-
-@pytest.mark.asyncio
-async def test_pre_call_override_can_pick_a_connection_sharing_the_run_key(
-    catalog, run_state
-):
-    root = connection(keys="shared")
-    other = catalog(connection(keys=["other-key", "shared"]))
-    catalog(root, default=True, configuration=pipeline(root))
-    pinned = await service.resolve_run_model_configuration(
-        organization_id=1, workflow_run=run_state
-    )
-    patched = await service.apply_pre_call_model_overrides(
-        organization_id=1,
-        workflow_run=run_state,
-        run_model_configuration=pinned,
-        fetched=PreCallFetchResult(
-            model_overrides={"tts": {"provider_connection_uuid": other.uuid}},
-            outcome="completed",
-        ),
-    )
-    assert patched is not None
-    assert patched.tts.api_key == pinned.llm.api_key == "shared"
-
-
-@pytest.mark.asyncio
 async def test_pre_call_uses_the_pin_after_catalog_edits_and_archive(
     catalog, run_state
 ):
@@ -332,26 +286,3 @@ async def test_pre_call_uses_the_pin_after_catalog_edits_and_archive(
     )
     assert hydrated.llm.api_key == pinned.llm.api_key
 
-
-@pytest.mark.asyncio
-async def test_pre_call_cannot_add_managed_services_to_an_authorized_byok_run(
-    catalog, run_state, failures
-):
-    catalog(connection("openai"), default=True)
-    dograh = catalog(connection())
-    pinned = await service.resolve_run_model_configuration(
-        organization_id=1, workflow_run=run_state
-    )
-    before = deepcopy(run_state.model_configuration_snapshot)
-    patched = await service.apply_pre_call_model_overrides(
-        organization_id=1,
-        workflow_run=run_state,
-        run_model_configuration=pinned,
-        fetched=PreCallFetchResult(
-            model_overrides={"tts": {"provider_connection_uuid": dograh.uuid}},
-            outcome="completed",
-        ),
-    )
-    assert patched is None
-    assert run_state.model_configuration_snapshot == before
-    assert failures.call_args.args[0].code == "pre-call-model-overrides-rejected"

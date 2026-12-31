@@ -7,7 +7,6 @@ from typing import Literal
 
 from fastapi import HTTPException
 
-from api.constants import MPS_API_URL
 from api.schemas.ai_model_configuration import EffectiveAIModelConfiguration
 from api.services.configuration.registry import ServiceProviders
 
@@ -73,11 +72,6 @@ async def get_effective_ai_model_configuration_for_workflow(
         organization_id=organization_id,
     )
     return resolved_config.effective
-
-
-def dograh_embeddings_base_url() -> str:
-    # AsyncOpenAI appends "/embeddings"; MPS exposes that under /api/v1/llm.
-    return f"{MPS_API_URL}/api/v1/llm"
 
 
 def apply_managed_embeddings_base_url(

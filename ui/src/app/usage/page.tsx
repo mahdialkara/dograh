@@ -6,10 +6,9 @@ import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import TimezoneSelect, { type ITimezoneOption } from 'react-timezone-select';
 import { toast } from 'sonner';
 
-import { downloadUsageRunsReportApiV1OrganizationsUsageRunsReportGet, getDailyUsageBreakdownApiV1OrganizationsUsageDailyBreakdownGet, getPreferencesApiV1OrganizationsPreferencesGet, getUsageHistoryApiV1OrganizationsUsageRunsGet, getWorkflowsSummaryApiV1WorkflowSummaryGet, savePreferencesApiV1OrganizationsPreferencesPut } from '@/client/sdk.gen';
-import type { DailyUsageBreakdownResponse, OrganizationPreferences, UsageHistoryResponse, WorkflowRunUsageResponse, WorkflowSummaryResponse } from '@/client/types.gen';
+import { downloadUsageRunsReportApiV1OrganizationsUsageRunsReportGet, getPreferencesApiV1OrganizationsPreferencesGet, getUsageHistoryApiV1OrganizationsUsageRunsGet, getWorkflowsSummaryApiV1WorkflowSummaryGet, savePreferencesApiV1OrganizationsPreferencesPut } from '@/client/sdk.gen';
+import type { OrganizationPreferences, UsageHistoryResponse, WorkflowRunUsageResponse, WorkflowSummaryResponse } from '@/client/types.gen';
 import { CallTypeCell } from '@/components/CallTypeCell';
-import { DailyUsageTable } from '@/components/DailyUsageTable';
 import { FilterBuilder } from '@/components/filters/FilterBuilder';
 import { PageLayout, PageSection } from '@/components/layout/PageLayout';
 import { MediaPreviewButton, MediaPreviewDialog } from '@/components/MediaPreviewDialog';
@@ -23,7 +22,6 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table';
-import { useUserConfig } from '@/context/UserConfigContext';
 import { useDispositionCodes } from '@/hooks/useDispositionCodes';
 import { detailFromError } from '@/lib/apiError';
 import { useAuth } from '@/lib/auth';
@@ -64,7 +62,6 @@ const buildUsageFilterAttributes = (
 export default function UsagePage() {
     const router = useRouter();
     const searchParams = useSearchParams();
-    const { organizationPricing } = useUserConfig();
     const auth = useAuth();
 
     // Usage history state
@@ -94,8 +91,6 @@ export default function UsagePage() {
     );
 
     // Daily usage breakdown state (only for paid orgs)
-    const [dailyUsage, setDailyUsage] = useState<DailyUsageBreakdownResponse | null>(null);
-    const [isLoadingDaily, setIsLoadingDaily] = useState(false);
 
     // Initialize filters from URL. `activeFilters` tracks the in-progress
     // edits in the FilterBuilder; `appliedFilters` is what's actually been
@@ -181,26 +176,6 @@ export default function UsagePage() {
             setIsLoadingHistory(false);
         }
     }, [auth.isAuthenticated]);
-
-    // Fetch daily usage breakdown
-    const fetchDailyUsage = useCallback(async () => {
-        if (!auth.isAuthenticated || !organizationPricing?.price_per_second_usd) return;
-
-        setIsLoadingDaily(true);
-        try {
-            const response = await getDailyUsageBreakdownApiV1OrganizationsUsageDailyBreakdownGet({
-                query: { days: 7 },
-            });
-
-            if (response.data) {
-                setDailyUsage(response.data);
-            }
-        } catch (error) {
-            console.error('Failed to fetch daily usage:', error);
-        } finally {
-            setIsLoadingDaily(false);
-        }
-    }, [auth.isAuthenticated, organizationPricing]);
 
     const fetchAgentFilterOptions = useCallback(async () => {
         if (!auth.isAuthenticated) return;
@@ -343,13 +318,6 @@ export default function UsagePage() {
             fetchUsageHistory(currentPage, appliedFilters, sortBy, sortOrder);
         }
     }, [auth.isAuthenticated, currentPage, appliedFilters, sortBy, sortOrder, fetchUsageHistory]);
-
-    // Fetch daily usage when organizationPricing becomes available
-    useEffect(() => {
-        if (auth.isAuthenticated && organizationPricing?.price_per_second_usd) {
-            fetchDailyUsage();
-        }
-    }, [auth.isAuthenticated, organizationPricing, fetchDailyUsage]);
 
     // Update URL with query parameters
     const updateUrlParams = useCallback((params: {
@@ -515,16 +483,6 @@ export default function UsagePage() {
                     />
                 </div>
             </div>}>
-            {/* Daily Usage Table - Only for paid organizations */}
-            {organizationPricing?.price_per_second_usd && (
-                <div>
-                    <DailyUsageTable
-                        data={dailyUsage}
-                        isLoading={isLoadingDaily}
-                    />
-                </div>
-            )}
-
             {/* Usage History */}
             <PageSection title="All Runs" description="Every agent run across your organization, with usage details"
                 toolbar={<div className="space-y-3">
@@ -582,9 +540,6 @@ export default function UsagePage() {
                                                 )}
                                             </div>
                                         </TableHead>
-                                        {organizationPricing?.price_per_second_usd && (
-                                            <TableHead className="font-semibold text-right">Cost (USD)</TableHead>
-                                        )}
                                         <TableHead className="font-semibold">Actions</TableHead>
                                     </TableRow>
                                 </TableHeader>
@@ -621,14 +576,6 @@ export default function UsagePage() {
                                             <TableCell className="text-right">
                                                 {formatDuration(run.call_duration_seconds)}
                                             </TableCell>
-                                            {organizationPricing?.price_per_second_usd && (
-                                                <TableCell className="text-right font-medium">
-                                                    {run.charge_usd !== undefined && run.charge_usd !== null
-                                                        ? `$${run.charge_usd.toFixed(2)}`
-                                                        : '-'
-                                                    }
-                                                </TableCell>
-                                            )}
                                             <TableCell>
                                                 <MediaPreviewButton
                                                     recordingUrl={run.recording_url}
@@ -647,11 +594,7 @@ export default function UsagePage() {
                         {appliedFilters.length > 0 && (
                             <div className="mt-4 p-3 bg-muted rounded-md">
                                 <p className="text-sm text-muted-foreground">
-                                    Total for filtered period: <span className="font-semibold text-foreground">
-                                        {usageHistory.total_dograh_tokens.toLocaleString()} Dograh Tokens
-                                    </span>
-                                    {' • '}
-                                    <span className="font-semibold text-foreground">
+                                    Total call time for filtered period: <span className="font-semibold text-foreground">
                                         {formatDuration(usageHistory.total_duration_seconds)}
                                     </span>
                                 </p>

@@ -46,7 +46,6 @@ def engine():
             ]
         ),
         _audio_config=AudioConfig(8000, 8000),
-        _call_context_vars={"mps_correlation_id": "run-42"},
         _get_otel_context=lambda: None,
     )
 
@@ -79,7 +78,6 @@ async def test_summary_covers_handoff_and_latest_turn_without_mutating_context(
         engine.active_agent.user_config,
         engine._audio_config,
         organization_id=7,
-        correlation_id="run-42",
     )
     assert synth.call_args.args[0] is tts_factory.return_value
     assert synth.call_args.args[0] is not engine.active_agent.tts

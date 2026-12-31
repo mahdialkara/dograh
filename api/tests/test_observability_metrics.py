@@ -316,7 +316,6 @@ def test_scrape_exports_only_expected_metric_families(runtime):
         "dograh_active_calls",
         "dograh_pipelines_started",
         "dograh_pipelines_exited",
-        "dograh_mps_presence_failures",
         "dograh_ai_latency_seconds",
         "dograh_response_latency_seconds",
     }

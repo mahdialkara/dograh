@@ -33,7 +33,6 @@ from api.services.call_concurrency import (
     WorkflowRunSlotAlreadyBoundError,
     call_concurrency,
 )
-from api.services.quota_service import authorize_workflow_run_start
 from api.services.telephony import ws_auth
 from api.services.telephony.base import CallInitiationUncertainError
 from api.services.telephony.call_transfer_manager import get_call_transfer_manager
@@ -44,7 +43,6 @@ from api.services.telephony.factory import (
 )
 from api.services.telephony.inbound_call import (
     InboundCall,
-    InboundQuotaExceeded,
     admit_inbound_call,
 )
 from api.services.telephony.inbound_routing import (
@@ -262,27 +260,6 @@ async def initiate_call(
         await call_concurrency.release_slot(concurrency_slot)
         raise
 
-    # Check Dograh quota after the run exists so hosted v2 can mint and store
-    # the MPS correlation id before initiating the call.
-    try:
-        quota_result = await authorize_workflow_run_start(
-            workflow_id=workflow.id,
-            organization_id=user.selected_organization_id,
-            workflow_run_id=workflow_run_id,
-            actor_user=user,
-        )
-    except (Exception, asyncio.CancelledError):
-        await mark_workflow_run_failed(
-            workflow_run_id, "Could not authorize call startup"
-        )
-        await call_concurrency.release_workflow_run_slot(workflow_run_id)
-        raise
-    if not quota_result.has_quota:
-        await mark_workflow_run_failed(
-            workflow_run_id, quota_result.error_message or "Quota exceeded"
-        )
-        await call_concurrency.release_workflow_run_slot(workflow_run_id)
-        raise HTTPException(status_code=402, detail=quota_result.error_message)
 
     try:
         # Construct webhook URL based on provider type
@@ -562,10 +539,6 @@ async def _start_verified_inbound_stream(
     except (CallConcurrencyLimitError, WorkflowRunSlotAlreadyBoundError):
         return provider_class.generate_validation_error_response(
             TelephonyError.CONCURRENT_CALL_LIMIT
-        )
-    except InboundQuotaExceeded:
-        return provider_class.generate_validation_error_response(
-            TelephonyError.QUOTA_EXCEEDED
         )
     except DuplicateInboundCall:
         return generic_hangup_response()

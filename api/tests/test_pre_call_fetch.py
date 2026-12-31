@@ -515,7 +515,6 @@ class TestExtractInitialContext:
                 "customer_name": "Jane",
                 "provider": "external-provider",
                 "runtime_configuration": {"llm_model": "external-model"},
-                "mps_correlation_id": "external-correlation-id",
             }
         }
 

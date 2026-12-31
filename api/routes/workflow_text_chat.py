@@ -13,7 +13,6 @@ from api.enums import WorkflowRunMode
 from api.services.authz.context import require
 from api.services.authz.permissions import Perm
 from api.services.pipecat.tracing_config import filter_trace_url
-from api.services.quota_service import authorize_workflow_run_start
 from api.services.workflow.initial_context import merge_external_initial_context
 from api.services.workflow.run_creation import prepare_workflow_run_inputs
 from api.services.workflow.text_chat_session_service import (
@@ -115,24 +114,6 @@ def _revision_conflict_detail(e: Any) -> dict[str, Any]:
         "expected_revision": e.expected_revision,
         "actual_revision": e.actual_revision,
     }
-
-
-async def _ensure_text_chat_quota(
-    user: UserModel,
-    workflow_id: int,
-    workflow_run_id: int,
-) -> None:
-    quota_result = await authorize_workflow_run_start(
-        workflow_id=workflow_id,
-        organization_id=user.selected_organization_id,
-        workflow_run_id=workflow_run_id,
-        actor_user=user,
-    )
-    if not quota_result.has_quota:
-        raise HTTPException(
-            status_code=getattr(quota_result, "status_code", 402),
-            detail=quota_result.error_message,
-        )
 
 
 async def _load_text_session_or_404(
@@ -246,7 +227,6 @@ async def _prepare_text_chat_session(
 
         # Charge calls.create only after local session setup succeeds, before
         # either response path can start the greeting or perform model work.
-        await _ensure_text_chat_quota(user, workflow_id, workflow_run.id)
         return text_session
 
 
@@ -312,7 +292,6 @@ async def _prepare_text_chat_message(
         == "completed"
     ):
         raise HTTPException(status_code=400, detail="Text chat session has ended")
-    await _ensure_text_chat_quota(user, workflow_id, run_id)
 
     try:
         text_session = await append_text_chat_user_message(

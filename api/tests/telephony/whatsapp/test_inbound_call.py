@@ -205,10 +205,6 @@ class TestWhatsAppInboundConnect(IsolatedAsyncioTestCase):
                 "api.services.telephony.inbound_call.prepare_workflow_run_inputs",
                 AsyncMock(return_value=MagicMock(definition_id=1)),
             ),
-            patch(
-                "api.services.telephony.inbound_call.authorize_workflow_run_start",
-                AsyncMock(return_value=MagicMock(has_quota=True)),
-            ),
             patch(f"{ROUTES}._get_or_create_whatsapp_client", return_value=mock_client),
             patch(f"{ROUTES}._ensure_redis_subscriber"),
             patch(f"{ROUTES}._run_whatsapp_pipeline", AsyncMock()) as run_pipeline,
@@ -322,10 +318,6 @@ class TestWhatsAppInboundConnect(IsolatedAsyncioTestCase):
             patch(
                 "api.services.telephony.inbound_call.prepare_workflow_run_inputs",
                 AsyncMock(return_value=MagicMock(definition_id=1)),
-            ),
-            patch(
-                "api.services.telephony.inbound_call.authorize_workflow_run_start",
-                AsyncMock(return_value=MagicMock(has_quota=True)),
             ),
             patch(f"{ROUTES}._get_or_create_whatsapp_client", return_value=client),
             patch(f"{ROUTES}._reject_whatsapp_call", AsyncMock()),
@@ -510,10 +502,6 @@ class TestWhatsAppInboundConnect(IsolatedAsyncioTestCase):
             patch(
                 "api.services.telephony.inbound_call.prepare_workflow_run_inputs",
                 AsyncMock(return_value=MagicMock(definition_id=1)),
-            ),
-            patch(
-                "api.services.telephony.inbound_call.authorize_workflow_run_start",
-                AsyncMock(return_value=MagicMock(has_quota=True)),
             ),
             patch(f"{ROUTES}._get_or_create_whatsapp_client", return_value=mock_client),
             patch(f"{ROUTES}._ensure_redis_subscriber"),

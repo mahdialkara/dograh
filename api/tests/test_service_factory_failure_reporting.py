@@ -45,25 +45,3 @@ def test_service_factory_tags_success_with_authoritative_ownership():
     assert metadata.provider == "openai"
     assert metadata.error_owner.value == "user"
 
-
-def test_managed_service_constructor_failure_is_attributed_to_dograh(monkeypatch):
-    captured = []
-    monkeypatch.setattr(
-        "api.services.pipecat.service_factory.log_failure",
-        lambda failure: captured.append(failure),
-    )
-    with (
-        patch(
-            "api.services.pipecat.service_factory.DograhLLMService",
-            side_effect=ValueError("bad managed response"),
-        ),
-        pytest.raises(ValueError),
-    ):
-        create_llm_service_from_provider(
-            provider="dograh",
-            model="gpt-4.1-mini",
-            api_key="managed-key",
-        )
-
-    assert captured[0].type == ErrorType.SYSTEM_ERROR
-    assert captured[0].error_owner.value == "operator"

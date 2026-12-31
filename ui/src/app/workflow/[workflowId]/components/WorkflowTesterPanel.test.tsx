@@ -6,15 +6,9 @@ const { createRunMock, markActionCompletedMock, createChatMock } = vi.hoisted(()
     createChatMock: vi.fn(),
     markActionCompletedMock: vi.fn(),
 }));
-const setup = vi.hoisted(() => ({ status: 'connected', dismissed: false }));
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/context/AppConfigContext', () => ({ useAppConfig: () => ({ config: { deploymentMode: 'oss' } }) }));
-vi.mock('@/context/DograhAccountContext', () => ({ useDograhAccount: () => ({ status: setup.status, refresh: vi.fn() }) }));
-vi.mock('@/components/model-connections/DograhAccountConnect', () => ({
-    DograhAccountConnectFlow: ({ onConnected }: { onConnected: () => Promise<void> }) => <button onClick={() => void onConnected()}>Approve on Dograh</button>,
-}));
-
 vi.mock("@/client/sdk.gen", () => ({
     createWorkflowRunApiV1WorkflowWorkflowIdRunsPost: createRunMock,
     streamTextChatSession: createChatMock,
@@ -30,7 +24,7 @@ vi.mock("@/lib/auth", () => ({
 }));
 
 vi.mock("@/context/OnboardingContext", () => ({
-    useOnboarding: () => ({ loading: false, hasCompletedAction: () => setup.dismissed, markActionCompleted: markActionCompletedMock }),
+    useOnboarding: () => ({ loading: false, hasCompletedAction: () => false, markActionCompleted: markActionCompletedMock }),
 }));
 
 vi.mock("posthog-js", () => ({ default: { capture: vi.fn() } }));
@@ -76,8 +70,6 @@ const switchTo = (name: RegExp) =>
 
 describe("WorkflowTesterPanel voice run lifecycle", () => {
     beforeEach(() => {
-        setup.status = 'connected';
-        setup.dismissed = false;
         createChatMock.mockReset();
         createChatMock.mockImplementation(async () => ({ stream: (async function* () {
             yield { type: 'complete', session: { workflow_run_id: 42, workflow_id: 10124, revision: 1, is_completed: false,
@@ -95,37 +87,6 @@ describe("WorkflowTesterPanel voice run lifecycle", () => {
         renderPanel();
 
         expect(await startVoiceRun()).toBe("run:630140");
-    });
-
-    it('prompts on Run Test and creates no run until the user connects and continues', async () => {
-        setup.status = 'missing';
-        renderPanel();
-        const button = await screen.findByRole('button', { name: /run test/i });
-        expect(screen.queryByRole('dialog')).toBeNull();
-        fireEvent.click(button);
-        expect(await screen.findByRole('dialog', { name: 'Set up AI models' })).toBeTruthy();
-        expect(createRunMock).not.toHaveBeenCalled();
-        fireEvent.click(screen.getByText('Approve on Dograh'));
-        fireEvent.click(screen.getByText('Continue'));
-        expect((await screen.findByTestId('voice-tester')).textContent).toBe('run:630140');
-        expect(createRunMock).toHaveBeenCalledOnce();
-    });
-
-    it('lets calls proceed using existing providers after skipping setup', async () => {
-        setup.status = 'missing';
-        renderPanel();
-        fireEvent.click(await screen.findByRole('button', { name: /run test/i }));
-        fireEvent.click(await screen.findByText('Skip for now'));
-        expect((await screen.findByTestId('voice-tester')).textContent).toBe('run:630140');
-        expect(markActionCompletedMock).toHaveBeenCalledWith('model_setup_dismissed:1');
-    });
-
-    it('does not prompt again when setup was dismissed earlier', async () => {
-        setup.status = 'missing';
-        setup.dismissed = true;
-        renderPanel();
-        expect(await startVoiceRun()).toBe('run:630140');
-        expect(screen.queryByRole('dialog')).toBeNull();
     });
 
     it("releases the run id when the audio tab is left", async () => {
@@ -160,24 +121,4 @@ describe("WorkflowTesterPanel voice run lifecycle", () => {
         expect(createRunMock).toHaveBeenCalledTimes(2);
     });
 
-    it.each(['connect', 'skip'])('offers setup before Test Chat creates a session and resumes after %s', async choice => {
-        setup.status = 'missing';
-        renderPanel();
-        await screen.findByRole('button', { name: /run test/i });
-        switchTo(/test chat/i);
-        const start = await screen.findByRole('button', { name: 'Start Test' });
-        expect(screen.queryByRole('dialog')).toBeNull();
-        fireEvent.click(start);
-        expect(await screen.findByRole('dialog', { name: 'Set up AI models' })).toBeTruthy();
-        expect(createChatMock).not.toHaveBeenCalled();
-        if (choice === 'connect') {
-            fireEvent.click(screen.getByText('Approve on Dograh'));
-            fireEvent.click(screen.getByText('Continue'));
-        } else {
-            fireEvent.click(screen.getByText('Skip for now'));
-        }
-        expect(await screen.findByRole('button', { name: 'End chat' })).toBeTruthy();
-        expect(createChatMock).toHaveBeenCalledOnce();
-        expect(createRunMock).not.toHaveBeenCalled();
-    });
 });

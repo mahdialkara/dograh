@@ -37,7 +37,6 @@ from api.services.campaign.traffic_split import (
 )
 from api.services.content_access import record_access, record_runs
 from api.services.filesystem.errors import storage_error_details
-from api.services.quota_service import authorize_workflow_run_start
 from api.services.reports import generate_campaign_report_csv
 from api.services.storage import storage_fs
 from api.services.telephony.outbound_readiness import (
@@ -439,32 +438,6 @@ async def _get_telephony_configuration_name(
     return cfg.name if cfg else None
 
 
-async def _authorize_campaign_variants(campaign, user) -> None:
-    if (campaign.orchestrator_metadata or {}).get("traffic_split"):
-        try:
-            resolved = await resolve_variants(
-                db_client,
-                campaign_split(campaign)["variants"],
-                campaign.organization_id,
-            )
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        selections = {(w.id, d.id) for w, d in resolved}
-    else:
-        selections = {(campaign.workflow_id, None)}
-    for workflow_id, definition_id in selections:
-        result = await authorize_workflow_run_start(
-            workflow_id=workflow_id,
-            organization_id=user.selected_organization_id,
-            actor_user=user,
-            **({"definition_id": definition_id} if definition_id is not None else {}),
-        )
-        if not result.has_quota:
-            raise HTTPException(
-                status_code=result.status_code, detail=result.error_message
-            )
-
-
 @router.get("/{campaign_id}/traffic-stats")
 async def get_campaign_traffic_stats(
     campaign_id: int, user: UserModel = Depends(require(Perm.CAMPAIGNS_READ))
@@ -745,7 +718,6 @@ async def start_campaign(
 
     # Check Dograh quota before starting campaign (apply per-workflow
     # model_overrides so we evaluate the keys this campaign will use).
-    await _authorize_campaign_variants(campaign, user)
 
     # Start the campaign using the runner service
     try:
@@ -1107,7 +1079,6 @@ async def resume_campaign(
 
     # Check Dograh quota before resuming campaign (apply per-workflow
     # model_overrides so we evaluate the keys this campaign will use).
-    await _authorize_campaign_variants(campaign, user)
 
     # Resume the campaign using the runner service
     try:

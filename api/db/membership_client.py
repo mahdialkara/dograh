@@ -20,7 +20,6 @@ from api.db.models import (
     UserModel,
     organization_users_association,
 )
-from api.db.telephony_phone_number_client import has_open_rentals
 from api.utils.api_key import generate_api_key
 
 OWNER_ROLE = "owner"
@@ -113,10 +112,6 @@ class LastOwnerError(Exception):
 
 class MembershipNotFoundError(Exception):
     """The user is not a member of the workspace."""
-
-
-class WorkspaceHasRentalsError(Exception):
-    """A workspace must stay accessible until all rentals are released."""
 
 
 class WorkspaceBusyError(Exception):
@@ -478,8 +473,6 @@ class MembershipClient(BaseDBClient):
             if workspace is None:
                 raise MembershipNotFoundError()
             validate(workspace.role, workspace.name)
-            if await session.scalar(select(has_open_rentals(organization_id))):
-                raise WorkspaceHasRentalsError()
 
             campaigns = await session.scalars(
                 select(CampaignModel.state)

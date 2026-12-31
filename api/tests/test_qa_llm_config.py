@@ -80,15 +80,14 @@ async def test_qa_own_llm_uses_explicit_provider_factory():
         "openai",
         "grok-3-fast",
         "xai-key",
-        correlation_id=None,
         usage_context="qa_analysis",
     )
 
 
 @pytest.mark.asyncio
-async def test_qa_own_llm_azure_forwards_endpoint_and_correlation_id():
+async def test_qa_own_llm_azure_forwards_endpoint():
     qa = _qa(qa_provider="azure", qa_endpoint="https://x.openai.azure.com")
-    run = SimpleNamespace(initial_context={"mps_correlation_id": "corr-123"})
+    run = SimpleNamespace(initial_context={})
     service = object()
     factory = Mock(return_value=service)
 
@@ -97,7 +96,6 @@ async def test_qa_own_llm_azure_forwards_endpoint_and_correlation_id():
 
     assert result == (service, "m")
     assert factory.call_args.kwargs == {
-        "correlation_id": "corr-123",
         "usage_context": "qa_analysis",
         "endpoint": "https://x.openai.azure.com",
     }
@@ -124,7 +122,7 @@ async def test_workflow_llm_delegates_typed_config_to_central_factory():
     )
     run = _workflow_run(
         workflow_configurations={"source": "workflow"},
-        initial_context={"mps_correlation_id": "corr-123"},
+        initial_context={},
     )
     service = object()
     config_resolver = AsyncMock(return_value=config)
@@ -148,7 +146,6 @@ async def test_workflow_llm_delegates_typed_config_to_central_factory():
     factory.assert_called_once_with(
         config,
         None,
-        correlation_id="corr-123",
         usage_context="qa_analysis",
     )
     assert factory.call_args.args[0].llm.base_url == "https://api.x.ai/v1"
@@ -175,7 +172,6 @@ async def test_workflow_llm_applies_qa_model_override():
     factory.assert_called_once_with(
         config,
         "gpt-5-mini",
-        correlation_id=None,
         usage_context="qa_analysis",
     )
 
@@ -239,7 +235,6 @@ def test_model_override_wrapper_preserves_openai_base_url():
         result = create_llm_service_with_model_override(
             config,
             "grok-3-fast",
-            correlation_id="corr-123",
             usage_context="qa_analysis",
         )
 

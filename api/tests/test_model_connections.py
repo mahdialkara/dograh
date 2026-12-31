@@ -15,7 +15,7 @@ from api.schemas.model_connections import (
 from api.services.configuration import model_connections as service
 
 
-def connection(provider="dograh", keys=None, **kwargs):
+def connection(provider="openai", keys=None, **kwargs):
     return SimpleNamespace(
         uuid=str(uuid4()),
         provider=provider,
@@ -93,12 +93,12 @@ def catalog(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_four_layers_and_named_reset(catalog):
-    dograh = connection()
-    catalog(dograh, default=True)
-    other = pipeline(dograh)
+    openai = connection()
+    catalog(openai, default=True)
+    other = pipeline(openai)
     other["llm"]["settings"] = {"temperature": 0.7}
     other["tts"]["settings"] = {"voice": "Bob"}
-    named = catalog(dograh, configuration=other)
+    named = catalog(openai, configuration=other)
     result = await service.resolve_model_configuration(
         1,
         workflow_override={"llm": {"settings": {"temperature": 0.4}}},
@@ -117,11 +117,13 @@ async def test_four_layers_and_named_reset(catalog):
 
 @pytest.mark.asyncio
 async def test_same_provider_connection_preserves_settings(catalog):
-    dograh = connection()
-    config = pipeline(dograh)
+    # Google's settings impose no per-model limits, so a made-up model name
+    # keeps the saved temperature exactly as written.
+    google = connection("google")
+    config = pipeline(google)
     config["llm"]["settings"] = {"temperature": 0.3, "model": "saved-tier"}
-    catalog(dograh, default=True, configuration=config)
-    second = catalog(connection())
+    catalog(google, default=True, configuration=config)
+    second = catalog(connection("google"))
     result = await service.resolve_model_configuration(
         1, api_override={"llm": {"provider_connection_uuid": second.uuid}}
     )
@@ -131,10 +133,10 @@ async def test_same_provider_connection_preserves_settings(catalog):
 
 @pytest.mark.asyncio
 async def test_new_provider_drops_previous_provider_settings(catalog):
-    dograh = connection()
-    config = pipeline(dograh)
+    openai = connection()
+    config = pipeline(openai)
     config["llm"]["settings"] = {"temperature": 0.3, "model": "saved-tier"}
-    catalog(dograh, default=True, configuration=config)
+    catalog(openai, default=True, configuration=config)
     google = catalog(connection("google"))
     result = await service.resolve_model_configuration(
         1,
@@ -147,7 +149,7 @@ async def test_new_provider_drops_previous_provider_settings(catalog):
     )
     assert result.effective.llm.temperature == 0.8
     assert result.effective.llm.model != "saved-tier"
-    assert result.effective.tts.provider == "dograh"
+    assert result.effective.tts.provider == "openai"
 
 
 @pytest.mark.asyncio
@@ -256,28 +258,6 @@ async def test_masked_configuration_includes_fallback_without_credentials(catalo
 
 
 @pytest.mark.asyncio
-async def test_common_dograh_key_is_reused_on_hydration(catalog):
-    one = connection(keys=["first", "shared"])
-    two = catalog(connection(keys=["shared", "other"]))
-    config = pipeline(one)
-    config["tts"] = selection(two)
-    catalog(one, default=True, configuration=config)
-    result = await service.resolve_model_configuration(1)
-    assert {
-        result.effective.llm.api_key,
-        result.effective.stt.api_key,
-        result.effective.tts.api_key,
-    } == {"shared"}
-    assert "shared" not in str(result.snapshot)
-    one.is_active = False
-    hydrated = await service.hydrate_model_configuration_snapshot(1, result.snapshot)
-    assert hydrated.llm.api_key == "shared"
-    assert hydrated.tts.api_key == "shared"
-    preview = service.public_snapshot(result.snapshot)
-    assert "api_key_index" not in str(preview)
-
-
-@pytest.mark.asyncio
 async def test_hydration_uses_current_credentials_and_saved_model_settings(catalog):
     row = connection(keys="original")
     config = pipeline(row)
@@ -297,58 +277,17 @@ async def test_hydration_uses_current_credentials_and_saved_model_settings(catal
 
 
 @pytest.mark.asyncio
-async def test_managed_model_and_language_hints_survive_overrides_and_snapshot(catalog):
-    row = connection()
-    config = pipeline(row)
-    config["llm"]["settings"] = {"model": "fast"}
-    config["stt"]["settings"] = {"language": "multi", "language_hints": ["en"]}
-    named = catalog(row, default=True, configuration=config)
-    result = await service.resolve_model_configuration(
-        1,
-        workflow_override={"model_configuration_uuid": named.uuid},
-        api_override={
-            "llm": {"settings": {"model": "zen"}},
-            "stt": {"settings": {"language_hints": ["en", "es"]}},
-        },
-    )
-    assert result.effective.llm.model == "zen"
-    assert result.effective.stt.language_hints == ["en", "es"]
-    hydrated = await service.hydrate_model_configuration_snapshot(1, result.snapshot)
-    assert hydrated.llm.model == "zen"
-    assert hydrated.stt.language == "multi"
-    assert hydrated.stt.language_hints == ["en", "es"]
-
-    cleared = await service.resolve_model_configuration(
-        1, workflow_override={"stt": {"settings": {"language_hints": []}}}
-    )
-    assert cleared.effective.llm.model == "fast"
-    assert cleared.effective.stt.language_hints == []
-
-
-@pytest.mark.asyncio
-async def test_disjoint_dograh_keys_are_rejected(catalog):
-    one = connection(keys=["a", "b"])
-    two = catalog(connection(keys=["c", "d"]))
-    config = pipeline(one)
-    config["tts"] = selection(two)
-    catalog(one, default=True, configuration=config)
-    with pytest.raises(HTTPException, match="share a service key"):
-        await service.resolve_model_configuration(1)
-
-
-@pytest.mark.asyncio
 async def test_inactive_pipeline_services_do_not_affect_realtime_authorization(catalog):
-    dograh = catalog(connection(keys="unrelated"))
+    openai = catalog(connection(keys="unrelated"))
     llm = catalog(connection("openai"))
     realtime = catalog(connection("openai_realtime"))
     config = {
         "mode": "realtime",
         "llm": selection(llm),
         "realtime": selection(realtime),
-        "tts": selection(dograh),
+        "tts": selection(openai),
     }
     result = await service.resolve_inline_model_configuration(1, config)
-    assert result.effective.managed_service_version is None
     assert result.effective.tts is None
     assert set(result.snapshot["services"]) == {"llm", "realtime"}
 
@@ -404,11 +343,11 @@ async def test_realtime_requires_text_llm(catalog):
 
 @pytest.mark.asyncio
 async def test_tts_model_is_inferred_from_the_voice_and_must_agree_with_it(catalog):
-    dograh = connection()
-    config = pipeline(dograh)
+    openai = connection()
+    config = pipeline(openai)
     deepgram = catalog(connection("deepgram"))
     config["tts"] = selection(deepgram, voice="aura-2-asteria-en")
-    catalog(dograh, default=True, configuration=config)
+    catalog(openai, default=True, configuration=config)
     result = await service.resolve_model_configuration(1)
     assert result.effective.tts.model == "aura-2"
     # Saved settings predate the field; the snapshot pins what was inferred.
@@ -552,22 +491,11 @@ async def test_snapshot_still_rejects_a_different_runtime_provider(catalog, prov
 
 
 def test_connection_validation_is_local_and_rejects_unknown_credentials():
-    service.validate_provider_connection("dograh", {"api_key": ["one", "two"]}, {})
+    service.validate_provider_connection("openai", {"api_key": ["one", "two"]}, {})
     with pytest.raises(HTTPException):
-        service.validate_provider_connection("dograh", {"password": "secret"}, {})
+        service.validate_provider_connection("openai", {"password": "secret"}, {})
     with pytest.raises(HTTPException):
-        service.validate_provider_connection("dograh", {"api_key": ""}, {})
-
-
-@pytest.mark.asyncio
-async def test_transfer_can_reuse_existing_authorized_dograh_key(catalog):
-    catalog(connection(keys=["other", "authorized"]), default=True)
-    result = await service.resolve_model_configuration(
-        1, preferred_dograh_key="authorized"
-    )
-    assert result.effective.llm.api_key == "authorized"
-    with pytest.raises(HTTPException):
-        await service.resolve_model_configuration(1, preferred_dograh_key="unrelated")
+        service.validate_provider_connection("openai", {"api_key": ""}, {})
 
 
 @pytest.mark.asyncio
@@ -607,7 +535,7 @@ async def test_embedding_index_compatibility_checks_only_selected_documents(
 @pytest.mark.parametrize(
     "provider,expected_provider",
     [
-        ("dograh", "dograh"),
+        ("openai", "openai"),
         ("openai_realtime", "openai"),
         ("google_realtime", "google"),
         ("google_vertex_realtime", "google_vertex"),
@@ -698,41 +626,6 @@ def fallback_rule(row, condition=None, **settings):
         "condition": condition or {"type": "error"},
         "target": selection(row, **settings),
     }
-
-
-@pytest.mark.asyncio
-async def test_dograh_rejects_fallback_rules_but_allows_disabling_them(catalog):
-    primary = connection()
-    backup = connection("openai")
-    catalog(primary)
-    catalog(backup)
-    config = {**pipeline(primary), "llm_fallback": {"rules": [fallback_rule(backup)]}}
-    with pytest.raises(HTTPException, match="unavailable in Dograh mode") as exc:
-        await service.resolve_inline_model_configuration(1, config)
-    assert exc.value.status_code == 422
-
-    config["llm_fallback"] = {"rules": []}
-    resolved = await service.resolve_inline_model_configuration(1, config)
-    assert resolved.effective.llm_fallback.rules == []
-
-
-@pytest.mark.asyncio
-async def test_dograh_override_must_disable_inherited_fallbacks(catalog):
-    primary = connection("openai")
-    dograh = connection()
-    catalog(dograh)
-    backup = connection("google")
-    catalog(backup)
-    config = {**pipeline(primary), "llm_fallback": {"rules": [fallback_rule(backup)]}}
-    catalog(primary, default=True, configuration=config)
-    override = {"llm": selection(dograh)}
-    with pytest.raises(HTTPException, match="unavailable in Dograh mode"):
-        await service.resolve_model_configuration(1, api_override=override)
-
-    override["llm_fallback"] = {"rules": []}
-    resolved = await service.resolve_model_configuration(1, api_override=override)
-    assert resolved.effective.llm.provider == "dograh"
-    assert resolved.effective.llm_fallback.rules == []
 
 
 @pytest.mark.asyncio
@@ -843,39 +736,6 @@ async def test_fallback_cannot_repeat_primary_connection_and_settings(catalog):
     catalog(primary, default=True, configuration=config)
     with pytest.raises(HTTPException, match="must differ"):
         await service.resolve_model_configuration(1)
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("mode", ["pipeline", "realtime"])
-@pytest.mark.parametrize(
-    "condition", [{"type": "error"}, {"type": "no_output", "after_ms": 900}]
-)
-async def test_dograh_cannot_be_a_fallback_target(catalog, mode, condition):
-    primary = connection("openai")
-    backup = connection("dograh", keys="managed-key")
-    catalog(backup)
-    config = pipeline(primary)
-    if mode == "realtime":
-        realtime = connection("openai_realtime")
-        catalog(realtime)
-        config = {
-            "version": 3,
-            "mode": mode,
-            "llm": selection(primary),
-            "realtime": selection(realtime),
-        }
-    catalog(primary, default=True, configuration=config)
-    policy = {"rules": [fallback_rule(backup, condition)]}
-    with pytest.raises(HTTPException, match="cannot be a fallback target") as exc:
-        await service.resolve_inline_model_configuration(
-            1, {**config, "llm_fallback": policy}
-        )
-    assert exc.value.status_code == 422
-    with pytest.raises(HTTPException, match="cannot be a fallback target") as exc:
-        await service.resolve_model_configuration(
-            1, api_override={"llm_fallback": policy}
-        )
-    assert exc.value.status_code == 422
 
 
 @pytest.mark.asyncio

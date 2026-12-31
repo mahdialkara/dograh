@@ -75,10 +75,6 @@ def is_prompt_cache_disabled() -> bool:
 
 
 DEPLOYMENT_MODE = os.getenv("DEPLOYMENT_MODE", "oss")
-# Give every hosted organization a Plivo subaccount at signup. Off until this
-# deployment's MPS core holds a Plivo main account; turning it on also reaches
-# existing organizations, on their next authenticated request.
-MANAGED_PLIVO_ENABLED = os.getenv("MANAGED_PLIVO_ENABLED", "false").lower() == "true"
 CORS_ALLOWED_ORIGINS = [
     o.strip() for o in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",") if o.strip()
 ]
@@ -90,8 +86,6 @@ ENABLE_SIGNUP = os.getenv("ENABLE_SIGNUP", "true").lower() == "true"
 # needs them baked into the bundle at build time.
 STACK_AUTH_PROJECT_ID = os.getenv("STACK_AUTH_PROJECT_ID")
 STACK_PUBLISHABLE_CLIENT_KEY = os.getenv("STACK_PUBLISHABLE_CLIENT_KEY")
-DOGRAH_MPS_SECRET_KEY = os.getenv("DOGRAH_MPS_SECRET_KEY", None)
-MPS_API_URL = os.getenv("MPS_API_URL", "https://services.dograh.com")
 DOGRAH_DEPLOYMENT_ID = os.getenv(
     "DOGRAH_DEPLOYMENT_ID", "oss" if DEPLOYMENT_MODE == "oss" else "us"
 )
@@ -310,14 +304,6 @@ BUILDER_CONVERSATION_IDLE_HOURS = max(
 BUILDER_CHECKPOINT_RETENTION_DAYS = max(
     1, int(os.getenv("BUILDER_CHECKPOINT_RETENTION_DAYS", "30"))
 )
-# Mark the stable prompt prefix for provider-side caching. Verified through
-# the model service on 4 Dec 2026: a repeated call read 9,405 of 9,409 prompt
-# tokens from cache. Set to false if a provider route ever rejects the marker.
-# DOGRAH_PROMPT_CACHE_DISABLED, the global switch, turns this off as well.
-BUILDER_PROMPT_CACHE_ENABLED = (
-    os.getenv("BUILDER_PROMPT_CACHE_ENABLED", "true").lower() == "true"
-)
-
 # Disposition and tag for a call that connected and ended without the agent
 # ever joining it (the media stream never started).
 AGENT_NOT_STARTED_DISPOSITION = "agent_not_started"

@@ -473,7 +473,6 @@ async def search_chunks(
     try:
         # Import here to avoid circular dependency
         from api.services.configuration.ai_model_configuration import (
-            apply_managed_embeddings_base_url,
             get_resolved_ai_model_configuration,
         )
         from api.services.gen_ai import build_embedding_service
@@ -495,16 +494,11 @@ async def search_chunks(
             embeddings_model = effective_config.embeddings.model
             embeddings_provider = getattr(effective_config.embeddings, "provider", None)
             embeddings_endpoint = getattr(effective_config.embeddings, "endpoint", None)
-            embeddings_base_url = apply_managed_embeddings_base_url(
-                provider=embeddings_provider,
-                base_url=getattr(effective_config.embeddings, "base_url", None),
-            )
+            embeddings_base_url = getattr(effective_config.embeddings, "base_url", None)
             embeddings_api_version = getattr(
                 effective_config.embeddings, "api_version", None
             )
 
-        # Manual search runs outside any workflow run, so resolve the MPS
-        # correlation id here.
         embedding_service = await build_embedding_service(
             db_client=db_client,
             provider=embeddings_provider,
@@ -513,7 +507,6 @@ async def search_chunks(
             base_url=embeddings_base_url,
             endpoint=embeddings_endpoint,
             api_version=embeddings_api_version,
-            resolve_correlation=True,
         )
 
         async with aclosing(embedding_service):

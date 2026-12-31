@@ -1108,17 +1108,6 @@ async def _provider_voices(
                 q=query,
             )
             listed = response.voices
-        elif provider_id == "dograh":
-            from api.schemas.voices import VoiceInfo
-            from api.services.mps_service_key_client import mps_service_key_client
-
-            payload = await mps_service_key_client.get_voices(
-                provider="dograh",
-                q=query,
-                organization_id=organization_id,
-                created_by=created_by,
-            )
-            listed = [VoiceInfo(**voice) for voice in payload.get("voices", [])]
         else:
             listed = None
     except HTTPException as exc:

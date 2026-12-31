@@ -467,7 +467,7 @@ async def test_recovery_finds_runs_after_extraction_but_before_integrations(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "failed_step", ["disposition", "integrations", "billing", "pbx"]
+    "failed_step", ["disposition", "integrations", "pbx"]
 )
 async def test_recovery_retries_only_failed_steps(
     completion_db, monkeypatch, failed_step
@@ -477,12 +477,11 @@ async def test_recovery_retries_only_failed_steps(
     monkeypatch.setattr(workflow_completion, "db_client", client)
     monkeypatch.setattr(workflow_completion, "run_final_extraction", AsyncMock())
     operations = {
-        step: AsyncMock() for step in ("disposition", "integrations", "billing", "pbx")
+        step: AsyncMock() for step in ("disposition", "integrations", "pbx")
     }
     monkeypatch.setattr(client, "add_call_disposition_code", operations["disposition"])
     for step, function in (
         ("integrations", "run_integrations_post_workflow_run"),
-        ("billing", "report_completed_workflow_run_platform_usage"),
         ("pbx", "sync_external_pbx_call_record"),
     ):
         monkeypatch.setattr(workflow_completion, function, operations[step])
@@ -529,23 +528,25 @@ def _install_operations(monkeypatch, client, calls, failing=()):
     monkeypatch.setattr(client, "add_call_disposition_code", step("disposition"))
     for name, function in (
         ("integrations", "run_integrations_post_workflow_run"),
-        ("billing", "report_completed_workflow_run_platform_usage"),
         ("pbx", "sync_external_pbx_call_record"),
     ):
         monkeypatch.setattr(workflow_completion, function, step(name))
 
 
 @pytest.mark.asyncio
-async def test_billing_is_reported_before_integrations_run(completion_db, monkeypatch):
+async def test_later_steps_still_run_after_a_step_fails_and_only_finished_ones_are_recorded(
+    completion_db, monkeypatch
+):
     client, _, run_id = completion_db
     await prepare(client, run_id)
     calls = []
     _install_operations(monkeypatch, client, calls, failing={"integrations"})
     with pytest.raises(RuntimeError, match="Workflow completion failed: integrations"):
         await workflow_completion.process_workflow_completion(None, run_id)
-    assert calls == ["disposition", "billing", "integrations", "pbx"]
+    assert calls == ["disposition", "integrations", "pbx"]
     run = await client.get_workflow_run_by_id(run_id)
-    assert "billing" in run.extra["workflow_completion"]["steps"]
+    # The step that failed is not recorded as finished; the ones around it are.
+    assert run.extra["workflow_completion"]["steps"] == ["disposition", "pbx"]
 
 
 @pytest.mark.asyncio
@@ -578,7 +579,7 @@ async def test_recovery_gives_up_after_max_attempts(completion_db, monkeypatch):
 
     assert calls.count("integrations") == MAX_COMPLETION_ATTEMPTS
     # Steps that succeeded once are not repeated by later attempts.
-    assert calls.count("billing") == 1
+    assert calls.count("disposition") == 1
 
     await workflow_completion.process_workflow_completion(None, run_id)
     assert calls.count("integrations") == MAX_COMPLETION_ATTEMPTS
@@ -650,7 +651,6 @@ async def test_terminal_pbx_validation_leaves_recovery(
     for function in (
         "run_final_extraction",
         "run_integrations_post_workflow_run",
-        "report_completed_workflow_run_platform_usage",
     ):
         monkeypatch.setattr(workflow_completion, function, AsyncMock())
 

@@ -34,7 +34,6 @@ from fastapi.responses import JSONResponse
 from loguru import logger
 
 from api.constants import REDIS_URL
-from api.errors.mps import MPS_UNAVAILABLE_PUBLIC_MESSAGE, MPSUnavailableError
 from api.mcp_server import mcp
 from api.routes.main import router as main_router
 from api.services.content_access import audit_context
@@ -60,12 +59,9 @@ mcp_app = mcp.http_app(path="/", stateless_http=True)
 
 async def _finish_pending_work() -> None:
     from api.services.workflow.text_chat_stream import finish_streaming_text_chat_turns
-    from api.tasks.managed_calls import drain_managed_call_enqueues
 
-    # Both use the existing 20s Helm shutdown window before event delivery.
-    await asyncio.gather(
-        finish_streaming_text_chat_turns(), drain_managed_call_enqueues()
-    )
+    # Uses the existing 20s Helm shutdown window before event delivery.
+    await finish_streaming_text_chat_turns()
 
 
 @asynccontextmanager
@@ -96,7 +92,6 @@ async def lifespan(app: FastAPI):
             loop_exceptions,
             loop_lag,
             metrics,
-            mps_voice,
         )
         from api.services.observability.call_events import (
             delivery as call_event_delivery,
@@ -106,7 +101,6 @@ async def lifespan(app: FastAPI):
 
         # Event-loop lag gauge — per-pod saturation signal read off
         # /health/active-calls during autoscaling load tests.
-        mps_voice.start()
         metrics.start()
         runtime = metrics.get_runtime()
         if runtime is not None:
@@ -128,7 +122,6 @@ async def lifespan(app: FastAPI):
             await account_policy.stop()
             await _finish_pending_work()
             await call_event_delivery.shutdown()
-            await mps_voice.shutdown()
             try:
                 await sync_manager.stop()
             finally:
@@ -155,19 +148,6 @@ app = FastAPI(
         {"url": "http://localhost:8000", "description": "Local development"},
     ],
 )
-
-
-@app.exception_handler(MPSUnavailableError)
-async def handle_mps_unavailable_error(
-    _request: Request,
-    _exc: MPSUnavailableError,
-) -> JSONResponse:
-    """Tell callers this is a Dograh outage, not invalid customer config."""
-
-    return JSONResponse(
-        status_code=503,
-        content={"detail": MPS_UNAVAILABLE_PUBLIC_MESSAGE},
-    )
 
 
 # Configure CORS.

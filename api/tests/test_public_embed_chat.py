@@ -23,9 +23,6 @@ from api.routes.public_embed import PublicEmbedCORSMiddleware
 from api.routes.public_embed import router as public_embed_router
 from api.routes.public_embed_chat import router as public_embed_chat_router
 from api.services.workflow.embed_context import MAX_VALUE_LENGTH
-from api.services.workflow.embed_session_service import (
-    authorize_embed_workflow_run_start,
-)
 from api.services.workflow.embed_text_chat_service import (
     EMBED_CHAT_MAX_TURNS,
     EmbedChatTurnLimitExceededError,
@@ -170,14 +167,6 @@ def _text_session(
     )
 
 
-class _QuotaResult(SimpleNamespace):
-    pass
-
-
-def _quota(has_quota=True):
-    return _QuotaResult(has_quota=has_quota, error_message="quota exceeded")
-
-
 @pytest.fixture(autouse=True)
 def _patch_db(monkeypatch):
     async def _get_token(token):
@@ -256,13 +245,6 @@ def _patch_db(monkeypatch):
         _get_user,
     )
 
-    async def _authorize(**_kwargs):
-        return _quota(True)
-
-    monkeypatch.setattr(
-        "api.services.workflow.embed_session_service.authorize_workflow_run_start",
-        _authorize,
-    )
     monkeypatch.setattr("api.routes.public_embed.allow_embed_chat_init", _allow)
     monkeypatch.setattr(
         "api.services.workflow.embed_text_chat_service.allow_embed_chat_message",
@@ -404,37 +386,6 @@ def test_init_chat_rate_limit_429(monkeypatch, _patch_db):
 
     assert resp.status_code == 429
     assert _patch_db.created_runs == []
-
-
-def test_init_chat_quota_exhausted_402(monkeypatch):
-    close = AsyncMock(side_effect=RuntimeError("cleanup unavailable"))
-    monkeypatch.setattr(
-        "api.routes.public_embed.db_client.close_unstarted_session", close
-    )
-
-    async def _authorize(**_kwargs):
-        return _quota(False)
-
-    started = []
-
-    async def _start_chat(**kwargs):
-        started.append(kwargs)
-        return _text_session()
-
-    monkeypatch.setattr(
-        "api.routes.public_embed.authorize_embed_workflow_run_start", _authorize
-    )
-    monkeypatch.setattr("api.routes.public_embed.start_embed_text_chat", _start_chat)
-
-    resp = client.post(
-        "/api/v1/public/embed/init",
-        headers={"Origin": ORIGIN},
-        json={"token": "chat"},
-    )
-    assert resp.status_code == 402
-    # Quota is checked before any LLM spend.
-    assert started == []
-    assert close.await_count == 2
 
 
 def test_init_chat_greeting_failure_returns_generic_500(monkeypatch):
@@ -714,26 +665,6 @@ def test_post_message_turn_cap_429(monkeypatch, suffix):
 
 
 @pytest.mark.parametrize("suffix", ["", "/stream"])
-def test_post_message_quota_402(monkeypatch, suffix):
-    _patch_chat_text_session(monkeypatch, _text_session())
-
-    async def _authorize(**_kwargs):
-        return _quota(False)
-
-    monkeypatch.setattr(
-        "api.services.workflow.embed_text_chat_service.authorize_embed_workflow_run_start",
-        _authorize,
-    )
-
-    resp = client.post(
-        f"/api/v1/public/embed/chat/session-chat/messages{suffix}",
-        headers={"Origin": ORIGIN},
-        json={"text": "hello"},
-    )
-    assert resp.status_code == 402
-
-
-@pytest.mark.parametrize("suffix", ["", "/stream"])
 def test_post_message_execution_error_generic_500(monkeypatch, suffix):
     _patch_chat_text_session(monkeypatch, _text_session())
 
@@ -874,41 +805,6 @@ def test_post_message_empty_text_422():
 # ---------------------------------------------------------------------------
 # Service authorization and turn cap
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_embed_authorization_resolves_token_creator_with_org_scope(monkeypatch):
-    actor = SimpleNamespace(id=7)
-    captured = {}
-
-    async def _get_user(user_id):
-        assert user_id == _CHAT_TOKEN.created_by
-        return actor
-
-    async def _authorize(**kwargs):
-        captured.update(kwargs)
-        return _quota(True)
-
-    monkeypatch.setattr(
-        "api.services.workflow.embed_session_service.db_client.get_user_by_id",
-        _get_user,
-    )
-    monkeypatch.setattr(
-        "api.services.workflow.embed_session_service.authorize_workflow_run_start",
-        _authorize,
-    )
-
-    result = await authorize_embed_workflow_run_start(
-        embed_token=_CHAT_TOKEN, workflow_run_id=123
-    )
-
-    assert result.has_quota is True
-    assert captured == {
-        "workflow_id": _CHAT_TOKEN.workflow_id,
-        "organization_id": _CHAT_TOKEN.organization_id,
-        "workflow_run_id": 123,
-        "actor_user": actor,
-    }
 
 
 @pytest.mark.asyncio

@@ -82,7 +82,6 @@ class AgentRuntimeFactory:
         callbacks_factory: Callable[[str], AgentGenerationCallbacks],
         fetch_recording_audio: Callable[..., Any] | None = None,
         has_recordings: bool = False,
-        mps_correlation_id: str | None = None,
         on_agent_error: Callable[[AgentRuntime, Any], Any] | None = None,
         use_draft: bool = False,
         observers: list[BaseObserver] | None = None,
@@ -100,12 +99,10 @@ class AgentRuntimeFactory:
         self._callbacks_factory = callbacks_factory
         self._fetch_recording_audio = fetch_recording_audio
         self._has_recordings = has_recordings
-        self._mps_correlation_id = mps_correlation_id
         self._observers = observers
         # The run's pinned definition and the call-scoped configuration it
         # was authorized with. The first visit is populated from these; a
-        # transfer destination resolves its own but must keep the same
-        # Dograh service key.
+        # transfer destination resolves its own.
         self._run_definition = run_definition
         self._run_model_configuration = run_model_configuration
 
@@ -179,26 +176,13 @@ class AgentRuntimeFactory:
             get_workflow_model_override,
             validate_workflow_model_compatibility,
         )
-        from api.services.managed_model_services import get_dograh_service_api_key
-
         run_configs = definition.workflow_configurations or {}
-        run_key = (
-            get_dograh_service_api_key(self._run_model_configuration)
-            if self._run_model_configuration is not None
-            else None
-        )
         try:
             resolved = await resolve_model_configuration(
                 self._organization_id,
                 workflow_override=get_workflow_model_override(run_configs),
-                preferred_dograh_key=run_key,
             )
             user_config = resolved.effective
-            if get_dograh_service_api_key(user_config) and not run_key:
-                raise HTTPException(
-                    status_code=422,
-                    detail="Transfer cannot introduce an unauthorized Dograh service key.",
-                )
             await validate_workflow_model_compatibility(
                 self._organization_id, user_config, definition
             )
@@ -230,31 +214,16 @@ class AgentRuntimeFactory:
             else {}
         )
 
-        llm = create_llm_service(user_config, correlation_id=self._mps_correlation_id)
+        llm = create_llm_service(user_config)
         tts = create_tts_service(
             user_config,
             self._audio_config,
-            correlation_id=self._mps_correlation_id,
             organization_id=self._organization_id,
             tts_cache_enabled=run_configs.get("tts_cache_enabled") is True,
         )
-        # The conversation LLM also serves out-of-band inference, and
-        # extraction gets a separately tagged client only where it would be
-        # billed separately, so a visit does not quietly double its provider
-        # connections.
-        needs_extraction_llm = runtime.workflow.uses_variable_extraction() or bool(
-            (run_configs.get("call_dispositions") or [])
-        )
-        variable_extraction_llm = (
-            create_llm_service(
-                user_config,
-                correlation_id=self._mps_correlation_id,
-                usage_context="variable_extraction",
-            )
-            if needs_extraction_llm
-            and user_config.llm.provider == ServiceProviders.DOGRAH.value
-            else llm
-        )
+        # The conversation LLM also serves out-of-band inference, so a visit
+        # does not quietly double its provider connections.
+        variable_extraction_llm = llm
 
         recording_router = None
         if self._has_recordings and self._fetch_recording_audio is not None:

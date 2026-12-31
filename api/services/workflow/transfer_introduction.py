@@ -143,7 +143,6 @@ async def prepare_transfer_introduction(
                 agent.user_config,
                 engine._audio_config,
                 organization_id=organization_id,
-                correlation_id=engine._call_context_vars.get("mps_correlation_id"),
             )
             audio = await synthesize_speech(
                 tts,

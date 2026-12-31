@@ -1,8 +1,7 @@
-"""Dograh's agent model adapter.
+"""The agent-builder model adapter.
 
-With a Dograh key, MPS owns inference, billing and provider routing. Without
-one, the builder calls the organisation's own default text model directly, so
-an installation on its own provider keys can use it without a Dograh account.
+The builder calls the organisation's own default text model directly, on the
+provider and key configured on the Models page.
 """
 
 import asyncio
@@ -17,28 +16,20 @@ from langchain_core.messages import AIMessage, convert_to_openai_messages
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.utils.function_calling import convert_to_openai_tool
 
-from api.constants import (
-    BUILDER_PROMPT_CACHE_ENABLED,
-    DEPLOYMENT_MODE,
-    is_prompt_cache_disabled,
-)
 from api.errors import BlockedOutboundDestination
 from api.errors.failure import extract_http_status, log_failure
-from api.errors.mps import MPSUnavailableError
 from api.services.configuration.model_destinations import validate_provider_origin
 from api.services.configuration.registry import (
     ATLASCLOUD_API_BASE_URL,
     HOPPER_API_BASE_URL,
     ServiceProviders,
 )
-from api.services.mps_service_key_client import mps_service_key_client
 from api.utils.url_security import validate_user_configured_service_url
 
 from .errors import BuilderModelError, classify_builder_failure
 from .tracing import builder_trace_metadata, record_usage
 
 BUILDER_USAGE_CONTEXT = "workflow_builder"
-_CACHE_MARK = {"type": "ephemeral"}
 # The endpoint of each text-model provider that serves the OpenAI Chat
 # Completions API, used when the configuration names none. The same defaults
 # as the call runtime (services/pipecat/service_factory.py). Google, Vertex,
@@ -57,47 +48,10 @@ OWN_MODEL_BASE_URLS = {
 _OPENAI_HOST = "api.openai.com"
 
 
-def mark_cache_boundaries(wire: list[dict]) -> list[dict]:
-    """Mark the stable parts of the prompt so the provider can cache them.
-
-    Three boundaries, in prompt order: the system prompt (the same for every
-    conversation), the conversation's opening (written once), and the newest
-    user message (everything before it was sent on an earlier call). Messages
-    are appended and never rewritten, so each call reads the prefix the
-    previous one wrote.
-    """
-
-    def mark(message: dict) -> None:
-        content = message.get("content")
-        if isinstance(content, str) and content:
-            message["content"] = [
-                {"type": "text", "text": content, "cache_control": _CACHE_MARK}
-            ]
-        elif isinstance(content, list) and content and isinstance(content[-1], dict):
-            content[-1] = {**content[-1], "cache_control": _CACHE_MARK}
-
-    users = [message for message in wire if message.get("role") == "user"]
-    targets = []
-    if wire and wire[0].get("role") == "system":
-        targets.append(wire[0])
-    if users:
-        targets.append(users[0])
-        if users[-1] is not users[0]:
-            targets.append(users[-1])
-    for message in targets:
-        mark(message)
-    return wire
-
-
 def builder_requires_model_message() -> str:
-    action = (
-        "Connect a Dograh account or set a default text model"
-        if DEPLOYMENT_MODE == "oss"
-        else "Add a Dograh connection or a default text model"
-    )
     return (
-        "Agent builder runs on Dograh models or a text model of your own. "
-        f"{action} on the Models page to use it."
+        "Agent builder runs on your default text model. "
+        "Set a default text model on the Models page to use it."
     )
 
 
@@ -115,9 +69,7 @@ class OwnModelTarget:
 
 @dataclass(frozen=True)
 class BuilderModelTarget:
-    # The Dograh key MPS is called with, when the organisation has one.
-    service_key: str | None
-    # Otherwise the organisation's own text model, when the builder can use it.
+    # The organisation's own text model, when the builder can use it.
     own_model: OwnModelTarget | None
 
 
@@ -161,39 +113,26 @@ def _own_model_target(resolved) -> OwnModelTarget | None:
 async def resolve_builder_model_target(organization_id: int) -> BuilderModelTarget:
     """What the builder runs on for this organisation; never raises.
 
-    A Dograh key comes first, wherever it was added: a connected account, or
-    the Dograh models of the default configuration. Resolved on every call,
-    so configuration changes apply to resumed sessions and credentials never
-    enter the model's serialized fields/checkpoints.
+    Resolved on every call, so configuration changes apply to resumed sessions
+    and credentials never enter the model's serialized fields/checkpoints.
     """
-    # Imported here because configuration resolution itself uses this client.
+    # Imported here because configuration resolution shares these providers.
     from api.services.configuration.ai_model_configuration import (
         get_resolved_ai_model_configuration,
     )
 
-    service_key = await mps_service_key_client.find_runtime_service_key(
-        organization_id
-    )
-    if service_key and service_key.strip():
-        return BuilderModelTarget(service_key=service_key.strip(), own_model=None)
     resolved = await get_resolved_ai_model_configuration(
         organization_id=organization_id
     )
-    return BuilderModelTarget(
-        service_key=None, own_model=_own_model_target(resolved)
-    )
+    return BuilderModelTarget(own_model=_own_model_target(resolved))
 
 
 async def builder_model_target(organization_id: int) -> BuilderModelTarget:
     """The target of a builder run; refused before anything is stored without one."""
     target = await resolve_builder_model_target(organization_id)
-    if target.service_key is None and target.own_model is None:
+    if target.own_model is None:
         raise HTTPException(400, builder_requires_model_message())
     return target
-
-
-async def _mps_completion(**kwargs) -> dict:
-    return await mps_service_key_client.create_agent_builder_completion(**kwargs)
 
 
 async def _own_model_completion(
@@ -206,7 +145,7 @@ async def _own_model_completion(
 ) -> dict:
     """One Chat Completions call to the organisation's own provider.
 
-    Unlike MPS, a provider is not known to accept null fields or Anthropic
+    A provider is not known to accept null fields or Anthropic
     cache markers, so neither is sent. Returns the full response, preserving
     provider reasoning and tool metadata.
     """
@@ -238,7 +177,7 @@ async def _completion_with_retry(request, **kwargs):
     for attempt in range(3):
         try:
             return await request(**kwargs)
-        except (httpx.HTTPError, MPSUnavailableError) as exc:
+        except httpx.HTTPError as exc:
             status = extract_http_status(exc)
             transient = isinstance(exc, httpx.TransportError) or status in {
                 408,
@@ -254,7 +193,7 @@ async def _completion_with_retry(request, **kwargs):
 
 
 class BuilderChatModel(BaseChatModel):
-    # A tracing label. MPS or the organisation's own provider owns model selection.
+    # A tracing label. The organisation's own provider owns model selection.
     model_name: str = BUILDER_USAGE_CONTEXT
     max_output_tokens: int = 32000
     organization_id: int
@@ -283,60 +222,24 @@ class BuilderChatModel(BaseChatModel):
         for original, converted in zip(messages, wire):
             if original.type == "ai":
                 # Preserve provider reasoning/tool metadata across tool turns.
-                converted.update(original.additional_kwargs.get("mps_message", {}))
-        if target.service_key is not None and BUILDER_PROMPT_CACHE_ENABLED and not is_prompt_cache_disabled():
-            mark_cache_boundaries(wire)
+                # ``mps_message`` is the key conversations saved before this
+                # installation stopped using Dograh's model service.
+                converted.update(
+                    original.additional_kwargs.get("provider_message")
+                    or original.additional_kwargs.get("mps_message")
+                    or {}
+                )
         try:
-            if target.service_key is not None:
-                response = await _completion_with_retry(
-                    _mps_completion,
-                    service_key=target.service_key,
-                    messages=wire,
-                    # Reasoning models (gpt-5, o-series, R1, …) count their
-                    # reasoning tokens against this budget, so a small cap starves
-                    # the actual tool-call output and truncates its JSON arguments
-                    # mid-string. Give enough headroom for reasoning + the full
-                    # tool call (e.g. a complete @dograh/sdk workflow in
-                    # propose_workflow's args).
-                    max_tokens=self.max_output_tokens,
-                    tools=kwargs.get("tools"),
-                    tool_choice=kwargs.get("tool_choice"),
-                    metadata={
-                        **builder_trace_metadata(),
-                        "usage_context": BUILDER_USAGE_CONTEXT,
-                        **(
-                            {"builder_stage": kwargs["authoring_stage"]}
-                            if kwargs.get("authoring_stage")
-                            else {}
-                        ),
-                        # Which specialist's prompt and tools this call was made with.
-                        **(
-                            {"builder_holder": kwargs["holder"]}
-                            if kwargs.get("holder")
-                            else {}
-                        ),
-                        # Identifiers for tracing only, never authorization.
-                        "source": BUILDER_USAGE_CONTEXT,
-                        "dograh_organization_id": str(self.organization_id),
-                        "dograh_user_id": self.user_id,
-                    },
-                )
-            else:
-                response = await _completion_with_retry(
-                    _own_model_completion,
-                    target=target.own_model,
-                    messages=wire,
-                    max_tokens=self.max_output_tokens,
-                    tools=kwargs.get("tools"),
-                    tool_choice=kwargs.get("tool_choice"),
-                )
-        except (httpx.HTTPError, MPSUnavailableError) as exc:
-            if target.service_key is not None:
-                failure = classify_builder_failure(exc)
-            else:
-                failure = classify_builder_failure(
-                    exc, provider=target.own_model.provider
-                )
+            response = await _completion_with_retry(
+                _own_model_completion,
+                target=target.own_model,
+                messages=wire,
+                max_tokens=self.max_output_tokens,
+                tools=kwargs.get("tools"),
+                tool_choice=kwargs.get("tool_choice"),
+            )
+        except httpx.HTTPError as exc:
+            failure = classify_builder_failure(exc, provider=target.own_model.provider)
             log_failure(
                 failure,
                 organization_id=self.organization_id,
@@ -348,8 +251,6 @@ class BuilderChatModel(BaseChatModel):
             raise BuilderModelError(
                 failure,
                 upstream_status_code=extract_http_status(exc),
-                # The call went to the organisation's own model, not to MPS.
-                own_model=target.service_key is None,
             ) from exc
         record_usage(response.get("usage"))
         choice = response["choices"][0]
@@ -404,7 +305,7 @@ class BuilderChatModel(BaseChatModel):
         message = AIMessage(
             content=raw.get("content") or "",
             tool_calls=calls,
-            additional_kwargs={"mps_message": extras},
+            additional_kwargs={"provider_message": extras},
             response_metadata={"model_name": response.get("model", self.model_name)},
         )
         return ChatResult(

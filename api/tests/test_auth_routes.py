@@ -65,6 +65,12 @@ async def test_local_password_change_replaces_session_without_workspace(
         email="change@example.com",
         password_hash=hash_password(PASSWORDS["current_password"]),
     )
+    # Signing in requires a workspace; none is *selected*, which is what this
+    # test is about.
+    workspace, _ = await db_session.get_or_create_organization_by_provider_id(
+        "org_change_password_without_workspace", user.id
+    )
+    await db_session.add_organization_member(user.id, workspace.id, "owner")
     token = create_jwt_token(user.id, user.email)
     headers = {"Authorization": f"Bearer {token}"}
     async with AsyncClient(

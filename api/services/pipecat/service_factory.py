@@ -9,7 +9,6 @@ import aiohttp
 from fastapi import HTTPException
 from loguru import logger
 
-from api.constants import MPS_API_URL
 from api.errors.failure import (
     ErrorSource,
     annotate_failure_metadata,
@@ -91,10 +90,6 @@ from pipecat.services.deepgram.flux.tts import (
 )
 from pipecat.services.deepgram.stt import DeepgramSTTService, DeepgramSTTSettings
 from pipecat.services.deepgram.tts import DeepgramTTSService, DeepgramTTSSettings
-from pipecat.services.dograh.flux.stt import DograhFluxSTTService
-from pipecat.services.dograh.llm import DograhLLMService as BaseDograhLLMService
-from pipecat.services.dograh.stt import DograhSTTService, DograhSTTSettings
-from pipecat.services.dograh.tts import DograhTTSService, DograhTTSSettings
 from pipecat.services.elevenlabs.dialogue.tts import (
     ElevenLabsDialogueTTSService,
     ElevenLabsDialogueTTSSettings,
@@ -201,10 +196,7 @@ def _report_service_factory_failures(
                 else:
                     provider = kwargs.get("provider")
 
-            provider_value = getattr(provider, "value", provider)
-            error_owner = (
-                "operator" if str(provider_value).lower() == "dograh" else "user"
-            )
+            error_owner = "user"
             try:
                 if config_section:
                     validate_service_destinations(config)
@@ -272,12 +264,6 @@ def _resolve_deepgram_flux_language_hints(
             if hint
         )
     )
-
-
-def dograh_stt_uses_flux_language(language: str | None) -> bool:
-    if not language or language.lower() == "multi":
-        return True
-    return _resolve_deepgram_flux_language_hint(language) is not None
 
 
 def _resolve_elevenlabs_stt_language(
@@ -368,8 +354,6 @@ def _elevenlabs_realtime_stt_host(base_url: str) -> str:
 def stt_uses_external_turns(user_config) -> bool:
     if user_config.stt.provider == ServiceProviders.DEEPGRAM.value:
         return user_config.stt.model in DEEPGRAM_FLUX_MODELS
-    if user_config.stt.provider == ServiceProviders.DOGRAH.value:
-        return dograh_stt_uses_flux_language(getattr(user_config.stt, "language", None))
     if user_config.stt.provider == ServiceProviders.CARTESIA.value:
         return user_config.stt.model == "ink-2"
     return False
@@ -377,10 +361,6 @@ def stt_uses_external_turns(user_config) -> bool:
 
 class AzureLLMService(OpenAISpokenToolCallMixin, BaseAzureLLMService):
     """Azure streaming service with spoken-tool recovery."""
-
-
-class DograhLLMService(OpenAISpokenToolCallMixin, BaseDograhLLMService):
-    """Dograh streaming service with spoken-tool recovery."""
 
 
 class GroqLLMService(OpenAISpokenToolCallMixin, BaseGroqLLMService):
@@ -542,17 +522,10 @@ def _stt_configurable_settings(config, *, for_update: bool = False) -> dict[str,
     """
     provider = config.provider
     language = getattr(config, "language", None)
-    if provider in {ServiceProviders.DEEPGRAM, ServiceProviders.DOGRAH}:
-        is_flux = (
-            config.model in DEEPGRAM_FLUX_MODELS
-            if provider == ServiceProviders.DEEPGRAM
-            else dograh_stt_uses_flux_language(language)
-        )
+    if provider == ServiceProviders.DEEPGRAM:
+        is_flux = config.model in DEEPGRAM_FLUX_MODELS
         if is_flux:
-            if (
-                provider == ServiceProviders.DEEPGRAM
-                and config.model == "flux-general-en"
-            ):
+            if config.model == "flux-general-en":
                 return {}
             hints = _resolve_deepgram_flux_language_hints(
                 language, getattr(config, "language_hints", None)
@@ -658,16 +631,6 @@ def get_stt_settings_update(
         )
         return None
     provider = destination_config.provider
-    if provider == ServiceProviders.DOGRAH and (
-        not dograh_stt_uses_flux_language(getattr(call_config, "language", None))
-        or not dograh_stt_uses_flux_language(
-            getattr(destination_config, "language", None)
-        )
-    ):
-        logger.info(
-            "[transfer] STT settings update unavailable for legacy Dograh STT or a change of backend"
-        )
-        return None
     if provider == ServiceProviders.GLADIA:
         logger.info("[transfer] Gladia does not apply settings to an active session")
         return None
@@ -680,7 +643,6 @@ def create_stt_service(
     user_config,
     audio_config: "AudioConfig",
     keyterms: list[str] | None = None,
-    correlation_id: str | None = None,
 ):
     """Create and return appropriate STT service based on user configuration
 
@@ -788,41 +750,6 @@ def create_stt_service(
                 model=user_config.stt.model,
                 **configurable_settings,
             ),
-            sample_rate=audio_config.transport_in_sample_rate,
-        )
-    elif user_config.stt.provider == ServiceProviders.DOGRAH.value:
-        base_url = MPS_API_URL.replace("http://", "ws://").replace("https://", "wss://")
-        language = getattr(user_config.stt, "language", None) or "multi"
-
-        if dograh_stt_uses_flux_language(language):
-            # Dograh's Flux proxy only supports multilingual auto-detect and the
-            # same language hint subset as Deepgram Flux multilingual.
-            settings_kwargs = {
-                "model": "flux-general-multi",
-                "eot_timeout_ms": 3000,
-                "eot_threshold": 0.7,
-                "eager_eot_threshold": 0.5,
-                "keyterm": keyterms or [],
-                **configurable_settings,
-            }
-            return DograhFluxSTTService(
-                base_url=base_url,
-                api_key=user_config.stt.api_key,
-                correlation_id=correlation_id,
-                settings=DeepgramFluxSTTSettings(**settings_kwargs),
-                should_interrupt=False,  # external turn strategies own interruption
-                sample_rate=audio_config.transport_in_sample_rate,
-            )
-
-        return DograhSTTService(
-            base_url=base_url,
-            api_key=user_config.stt.api_key,
-            correlation_id=correlation_id,
-            settings=DograhSTTSettings(
-                model=user_config.stt.model,
-                **configurable_settings,
-            ),
-            keyterms=keyterms,
             sample_rate=audio_config.transport_in_sample_rate,
         )
     elif user_config.stt.provider == ServiceProviders.SARVAM.value:
@@ -962,7 +889,6 @@ def create_stt_service(
 def create_tts_service(
     user_config,
     audio_config: "AudioConfig",
-    correlation_id: str | None = None,
     *,
     organization_id: int | None = None,
     tts_cache_enabled: bool = False,
@@ -972,7 +898,6 @@ def create_tts_service(
     Args:
         user_config: User configuration containing TTS settings
         audio_config: Pipeline and transport audio configuration.
-        correlation_id: Managed model services correlation ID.
         organization_id: Trusted tenant scope for TTS caching.
         tts_cache_enabled: Whether the workflow enables the speech cache. Supported
             for MiniMax.
@@ -1141,21 +1066,6 @@ def create_tts_service(
                 language=language,
                 speaking_rate=speed,
                 delivery_mode=delivery_mode,
-            ),
-            skip_text_types=["recording_router", "recording"],
-            silence_time_s=1.0,
-        )
-    elif user_config.tts.provider == ServiceProviders.DOGRAH.value:
-        # Convert HTTP URL to WebSocket URL for TTS
-        base_url = MPS_API_URL.replace("http://", "ws://").replace("https://", "wss://")
-        return DograhTTSService(
-            base_url=base_url,
-            api_key=user_config.tts.api_key,
-            correlation_id=correlation_id,
-            settings=DograhTTSSettings(
-                model=user_config.tts.model,
-                voice=user_config.tts.voice,
-                speed=user_config.tts.speed,
             ),
             skip_text_types=["recording_router", "recording"],
             silence_time_s=1.0,
@@ -1482,7 +1392,6 @@ def create_llm_service_from_provider(
     model: str,
     api_key: str | None,
     *,
-    correlation_id: str | None = None,
     base_url: str | None = None,
     endpoint: str | None = None,
     aws_access_key: str | None = None,
@@ -1685,15 +1594,6 @@ def create_llm_service_from_provider(
                 settings=AzureLLMSettings(model=model, **sampling_settings),
             ),
             endpoint,
-        )
-    elif provider == ServiceProviders.DOGRAH.value:
-        return DograhLLMService(
-            base_url=f"{MPS_API_URL}/api/v1/llm",
-            enable_direct_mode=enable_direct_mode,
-            api_key=api_key,
-            correlation_id=correlation_id,
-            usage_context=usage_context,
-            settings=OpenAILLMSettings(model=model, **sampling_settings),
         )
     elif provider == ServiceProviders.AWS_BEDROCK.value:
         return AWSBedrockLLMService(
@@ -2059,7 +1959,6 @@ def get_llm_runtime_configuration(user_config) -> dict:
 
 def create_llm_service(
     user_config,
-    correlation_id: str | None = None,
     usage_context: str | None = None,
     *,
     spoken_output: bool = True,
@@ -2072,11 +1971,10 @@ def create_llm_service(
     policy = getattr(user_config, "llm_fallback", None)
     if policy is None:
         return _create_single_llm_service(
-            user_config, correlation_id, usage_context, spoken_output=spoken_output
+            user_config, usage_context, spoken_output=spoken_output
         )
     primary = _create_single_llm_service(
         user_config,
-        correlation_id,
         usage_context,
         enable_direct_mode=bool(policy.rules),
         spoken_output=spoken_output,
@@ -2093,7 +1991,6 @@ def create_llm_service(
             target_config = user_config.model_copy(update={"llm": rule.target})
             services[identity] = _create_single_llm_service(
                 target_config,
-                correlation_id,
                 usage_context,
                 enable_direct_mode=True,
                 spoken_output=spoken_output,
@@ -2106,7 +2003,6 @@ def create_llm_service(
 
 def _create_single_llm_service(
     user_config,
-    correlation_id: str | None = None,
     usage_context: str | None = None,
     *,
     enable_direct_mode: bool = False,
@@ -2150,7 +2046,6 @@ def _create_single_llm_service(
         provider,
         model,
         api_key,
-        correlation_id=correlation_id,
         usage_context=usage_context,
         temperature=getattr(user_config.llm, "temperature", NOT_GIVEN),
         enable_direct_mode=enable_direct_mode,
@@ -2164,7 +2059,6 @@ def _create_single_llm_service(
 def create_llm_service_with_model_override(
     user_config: "EffectiveAIModelConfiguration",
     model_override: str | None,
-    correlation_id: str | None = None,
     usage_context: str | None = None,
 ):
     """Create an LLM service with an optional model override.
@@ -2175,7 +2069,6 @@ def create_llm_service_with_model_override(
     if model_override is None:
         return create_llm_service(
             user_config,
-            correlation_id=correlation_id,
             usage_context=usage_context,
         )
 
@@ -2186,6 +2079,5 @@ def create_llm_service_with_model_override(
     overridden_config = user_config.model_copy(update={"llm": llm_config})
     return create_llm_service(
         overridden_config,
-        correlation_id=correlation_id,
         usage_context=usage_context,
     )

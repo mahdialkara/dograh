@@ -111,7 +111,7 @@ export const VoiceSelector: React.FC<VoiceSelectorProps> = ({
         }
         // The backend's voice_catalog field metadata opts providers into this control.
         const providerKey = provider as VoiceCatalogProvider;
-        if (providerKey !== "dograh" && !providerConnectionUuid) {
+        if (!providerConnectionUuid) {
             setVoices([]);
             setError("Select a provider connection to load voices.");
             setIsLoading(false);
@@ -138,7 +138,7 @@ export const VoiceSelector: React.FC<VoiceSelectorProps> = ({
                     query: {
                         ...(model ? { model } : {}),
                         ...(language ? { language } : {}),
-                        ...(providerKey !== "dograh" ? { provider_connection_uuid: providerConnectionUuid } : {}),
+                        provider_connection_uuid: providerConnectionUuid,
                     },
                     signal: controller.signal,
                 });

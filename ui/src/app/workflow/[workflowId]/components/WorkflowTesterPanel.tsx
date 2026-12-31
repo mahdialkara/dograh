@@ -7,7 +7,6 @@ import { toast } from "sonner";
 
 import { createWorkflowRunApiV1WorkflowWorkflowIdRunsPost } from "@/client/sdk.gen";
 import { OnboardingTooltip } from "@/components/onboarding/OnboardingTooltip";
-import { useModelSetup } from "@/components/onboarding/useModelSetup";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -52,7 +51,6 @@ export function WorkflowTesterPanel({
 }: WorkflowTesterPanelProps) {
     const auth = useAuth();
     const { markActionCompleted } = useOnboarding();
-    const { checking: checkingModelSetup, ensureSetup, setupModal } = useModelSetup('call', isVisible);
     const { isAuthenticated, loading: authLoading, getAccessToken } = auth;
     const [activeMode, setActiveMode] = useState<"audio" | "text">("audio");
     const [chatMode, setChatMode] = useState<"manual" | "simulated">("manual");
@@ -65,7 +63,6 @@ export function WorkflowTesterPanel({
 
     const createVoiceRun = useCallback(async () => {
         if (!isAuthenticated || disabled) return;
-        if (!await ensureSetup()) return;
         setCreatingVoiceRun(true);
         try {
             const response = await createWorkflowRunApiV1WorkflowWorkflowIdRunsPost({
@@ -92,7 +89,7 @@ export function WorkflowTesterPanel({
         } finally {
             setCreatingVoiceRun(false);
         }
-    }, [isAuthenticated, disabled, ensureSetup, markActionCompleted, workflowId, workflowOrigin]);
+    }, [isAuthenticated, disabled, markActionCompleted, workflowId, workflowOrigin]);
 
     const authUnavailableReason = tokenReady && !isAuthenticated
         ? "Authentication is required before testing can start."
@@ -185,7 +182,7 @@ export function WorkflowTesterPanel({
                                         <Button
                                             ref={runTestButtonRef}
                                             onClick={createVoiceRun}
-                                            disabled={creatingVoiceRun || testerBlocked || checkingModelSetup}
+                                            disabled={creatingVoiceRun || testerBlocked}
                                         >
                                             {creatingVoiceRun ? (
                                                 <>
@@ -228,8 +225,7 @@ export function WorkflowTesterPanel({
                             <ManualTextChatPanel
                                 key={chatSessionKey}
                                 workflowId={workflowId}
-                                ready={tokenReady && isAuthenticated && !checkingModelSetup}
-                                beforeStart={ensureSetup}
+                                ready={tokenReady && isAuthenticated}
                                 initialContextVariables={initialContextVariables}
                                 disabled={testerBlocked}
                                 disabledReason={effectiveDisabledReason}
@@ -251,7 +247,6 @@ export function WorkflowTesterPanel({
                 showNext={false}
                 enabled={runTestTooltipEnabled}
             />
-            {setupModal}
         </div>
     );
 }

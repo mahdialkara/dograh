@@ -1,9 +1,10 @@
 """Workspace membership operations shared by both auth providers.
 
-Who may be *added* to a workspace is an enterprise concern and lives in
-``api.ee``. Everything here must keep working without a licence: seeing who
-is in a workspace, switching between workspaces you already belong to, and,
-because it is a security control, removing people.
+Seeing who is in a workspace, switching between workspaces, and, because it
+is a security control, removing people all work without a licence. On a
+self-hosted installation, where this app owns sign-in, an admin can also give
+someone an account, change their role and reset their password, so access is
+never handed out by open sign-up.
 """
 
 import asyncio
@@ -19,11 +20,12 @@ from api.db.membership_client import (
     MembershipNotFoundError,
     StackMemberProfile,
     WorkspaceBusyError,
-    WorkspaceHasRentalsError,
 )
 from api.db.models import UserModel
+from api.db.user_client import DuplicateEmailError
 from api.schemas.membership import (
     AccessContextResponse,
+    CreatedMemberResponse,
     LicenseSummary,
     MemberResponse,
     RoleInfo,
@@ -31,6 +33,7 @@ from api.schemas.membership import (
     WorkspaceSummary,
 )
 from api.services.auth.depends import ORGANIZATION_ROLE_ATTR, workspace_session
+from api.services.auth.password import validate_new_password
 from api.services.auth.stack_auth import stackauth
 from api.services.authz.context import AuthContext, ensure_permission, permission_denied
 from api.services.authz.permissions import (
@@ -56,6 +59,7 @@ from api.services.membership.naming import (
     clean_workspace_name,
     display_workspace_name,
 )
+from api.utils.auth import hash_password
 
 LAST_OWNER_MESSAGE = (
     "A workspace needs at least one owner. Make someone else an owner first."
@@ -332,6 +336,162 @@ async def remove_member(context: AuthContext, target_user_id: int) -> None:
     )
 
 
+async def _member_role_or_404(context: AuthContext, target_user_id: int) -> str:
+    current = await db_client.get_membership_role(target_user_id, context.organization_id)
+    if current is None:
+        raise HTTPException(status_code=404, detail="Member not found")
+    # The same rule as removal: you may not act on a role you could not grant.
+    parsed = parse_role(current)
+    if parsed is not None:
+        ensure_can_grant(context, parsed)
+    return current
+
+
+async def create_local_member(
+    context: AuthContext,
+    *,
+    email: str,
+    name: str | None,
+    password: str | None,
+    role: str | None,
+) -> CreatedMemberResponse:
+    """Give someone access to this workspace.
+
+    Creates the account when the email is unknown, which needs a password.
+    An email that already has an account is added to the workspace as-is: a
+    password must not be sent then, so adding a person can never replace the
+    password only they know.
+    """
+    require_dograh_managed_membership()
+    organization = await db_client.get_organization_by_id(context.organization_id)
+    organization_role = parse_role(organization.default_member_role) if organization else None
+    target_role = parse_assignable_role(role or (organization_role or Role.EDITOR).value)
+    ensure_can_grant(context, target_role)
+
+    user = await db_client.get_user_by_email(email)
+    account_created = False
+    if user is None:
+        if not password:
+            raise HTTPException(
+                status_code=400,
+                detail="Set a password to create a new account.",
+            )
+        validate_new_password(password)
+        try:
+            user = await db_client.create_user_with_email(
+                email=email,
+                password_hash=await asyncio.to_thread(hash_password, password),
+                name=name,
+            )
+        except DuplicateEmailError:
+            raise HTTPException(
+                status_code=409,
+                detail="An account with this email already exists.",
+                headers={ERROR_CODE_HEADER: "account_exists"},
+            )
+        account_created = True
+    elif password:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "An account with this email already exists. "
+                "Leave the password empty to add that account."
+            ),
+            headers={ERROR_CODE_HEADER: "account_exists"},
+        )
+
+    added = await db_client.add_organization_member(
+        user.id, context.organization_id, target_role.value
+    )
+    if not added:
+        raise HTTPException(
+            status_code=409,
+            detail="This person is already a member.",
+            headers={ERROR_CODE_HEADER: "already_a_member"},
+        )
+    if user.selected_organization_id is None:
+        await db_client.update_user_selected_organization(
+            user.id, context.organization_id
+        )
+    audit(
+        "member_created" if account_created else "member_added",
+        actor_user_id=context.user.id,
+        organization_id=context.organization_id,
+        target_user_id=user.id,
+        role=target_role.value,
+    )
+    return CreatedMemberResponse(
+        user_id=user.id,
+        email=user.email,
+        role=target_role.value,
+        is_you=user.id == context.user.id,
+        account_created=account_created,
+    )
+
+
+async def change_member_role(
+    context: AuthContext, target_user_id: int, role: Role
+) -> None:
+    """Change what someone may do in this workspace."""
+    require_dograh_managed_membership()
+    current = await _member_role_or_404(context, target_user_id)
+    ensure_can_grant(context, role)
+    if current == role.value:
+        return
+    try:
+        previous = await db_client.set_member_role(
+            context.organization_id, target_user_id, role.value
+        )
+    except MembershipNotFoundError:
+        raise HTTPException(status_code=404, detail="Member not found")
+    except LastOwnerError:
+        raise HTTPException(status_code=409, detail=LAST_OWNER_MESSAGE)
+    audit(
+        "member_role_changed",
+        actor_user_id=context.user.id,
+        organization_id=context.organization_id,
+        target_user_id=target_user_id,
+        previous_role=previous,
+        new_role=role.value,
+    )
+
+
+async def reset_member_password(
+    context: AuthContext, target_user_id: int, new_password: str
+) -> None:
+    """Set a new password for a member, signing out every session of theirs."""
+    require_dograh_managed_membership()
+    if target_user_id == context.user.id:
+        raise HTTPException(
+            status_code=400,
+            detail="Use account settings to change your own password.",
+        )
+    await _member_role_or_404(context, target_user_id)
+    target = await db_client.get_user_by_id(target_user_id)
+    if target is None or not target.password_hash:
+        raise HTTPException(
+            status_code=409,
+            detail="This account has no password to reset.",
+        )
+    validate_new_password(new_password)
+    version = await db_client.change_user_password(
+        target.id,
+        target.password_version,
+        await asyncio.to_thread(hash_password, new_password),
+    )
+    if version is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Their password already changed. Try again.",
+        )
+    audit(
+        "member_password_reset",
+        actor_user_id=context.user.id,
+        organization_id=context.organization_id,
+        target_user_id=target_user_id,
+    )
+
+
 async def leave_workspace(context: AuthContext) -> None:
     try:
         await db_client.remove_organization_member(
@@ -389,11 +549,6 @@ async def delete_workspace(
         )
     except MembershipNotFoundError:
         raise HTTPException(status_code=404, detail="Workspace not found")
-    except WorkspaceHasRentalsError:
-        raise HTTPException(
-            status_code=409,
-            detail="Finish pending purchases and release rented phone numbers before deleting this workspace.",
-        )
     except WorkspaceBusyError:
         raise HTTPException(
             status_code=409,

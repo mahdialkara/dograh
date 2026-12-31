@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { archiveNamedModelConfiguration, archiveProviderConnection, restoreNamedModelConfiguration, restoreProviderConnection, setDefaultModelConfiguration } from "@/client/sdk.gen";
 import { useAppConfig } from "@/context/AppConfigContext";
-import { useDograhAccount } from "@/context/DograhAccountContext";
 import { useOrgConfig } from "@/context/OrgConfigContext";
 
 import ModelConfigurationsManager from "./ModelConfigurationsManager";
@@ -18,12 +17,11 @@ vi.mock("@/client/sdk.gen", () => ({ archiveNamedModelConfiguration: vi.fn(), ar
 vi.mock("./useModelConnections", () => ({ useModelConnections: vi.fn() }));
 vi.mock("@/context/OrgConfigContext", () => ({ useOrgConfig: vi.fn() }));
 vi.mock("@/context/AppConfigContext", () => ({ useAppConfig: vi.fn(() => ({ config: null })) }));
-vi.mock("@/context/DograhAccountContext", () => ({ useDograhAccount: vi.fn(() => ({ status: "connected", isChecking: false, refresh: vi.fn() })) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const provider = { credential_fields: {}, connection_fields: {}, settings_schema: { properties: {} } };
-const catalog: ModelConnectionCatalog = { services: { llm: { dograh: provider }, stt: { dograh: provider }, tts: { dograh: provider }, embeddings: { dograh: provider } } };
-const connections: ProviderConnection[] = ["Primary", "Secondary"].map(name => ({ uuid: name, name, provider: "dograh", is_active: true, revision: 1, connection_settings: {}, configured_credentials: ["api_key"] }));
+const catalog: ModelConnectionCatalog = { services: { llm: { sarvam: provider }, stt: { sarvam: provider }, tts: { sarvam: provider }, embeddings: { sarvam: provider } } };
+const connections: ProviderConnection[] = ["Primary", "Secondary"].map(name => ({ uuid: name, name, provider: "sarvam", is_active: true, revision: 1, connection_settings: {}, configured_credentials: ["api_key"] }));
 const service = { provider_connection_uuid: "Primary", settings: {} };
 const configurations: NamedModelConfiguration[] = ["Sales", "Support"].map(name => ({ uuid: name, name, is_active: true, revision: 1, configuration: { version: 3, mode: "pipeline", llm: service, stt: service, tts: service, embeddings: service } }));
 const reload = vi.fn();
@@ -38,35 +36,6 @@ beforeEach(() => {
     vi.mocked(restoreProviderConnection).mockResolvedValue({ data: {} } as never);
     reload.mockReset();
     vi.mocked(useAppConfig).mockReturnValue({ config: null } as unknown as ReturnType<typeof useAppConfig>);
-    vi.mocked(useDograhAccount).mockReturnValue({ status: "connected", isChecking: false, ownModel: false, refresh: vi.fn() });
-});
-
-function deployment(mode: string, status: ReturnType<typeof useDograhAccount>["status"]) {
-    vi.mocked(useAppConfig).mockReturnValue({ config: { deploymentMode: mode } } as unknown as ReturnType<typeof useAppConfig>);
-    vi.mocked(useDograhAccount).mockReturnValue({ status, isChecking: false, ownModel: false, refresh: vi.fn() });
-}
-
-describe("Dograh account section on the Models page", () => {
-    it.each(["missing", "invalid"] as const)("offers to connect a self-hosted installation whose key is %s", (status) => {
-        deployment("oss", status);
-        render(<ModelConfigurationsManager />);
-        expect(screen.getByRole("button", { name: "Send verification code" })).toBeDefined();
-        expect(vi.mocked(useDograhAccount)).toHaveBeenCalledWith(true);
-        expect(screen.getByLabelText("Email address")).toBeDefined();
-    });
-
-    it.each(["connected", "loading", "unknown"] as const)("shows no connect option while the status is %s", (status) => {
-        deployment("oss", status);
-        render(<ModelConfigurationsManager />);
-        expect(screen.queryByRole("button", { name: "Send verification code" })).toBeNull();
-    });
-
-    it("never offers connecting on hosted deployments or reads the status there", () => {
-        deployment("saas", "missing");
-        render(<ModelConfigurationsManager />);
-        expect(screen.queryByRole("button", { name: "Send verification code" })).toBeNull();
-        expect(vi.mocked(useDograhAccount)).toHaveBeenCalledWith(false);
-    });
 });
 
 describe("provider connection and model configuration lists", () => {
@@ -173,7 +142,7 @@ describe("provider connection and model configuration lists", () => {
         fireEvent.click(screen.getByRole("button", { name: "Toggle Archived" }));
         expect((screen.getByRole("button", { name: "Restore" }) as HTMLButtonElement).disabled).toBe(true);
         expect(screen.getByText(/Restore this configuration/).textContent).toContain("provider connections");
-        expect(screen.getByText("Dograh · Primary")).toBeDefined();
+        expect(screen.getByText(/LLM: Primary · STT: Primary · TTS: Primary/)).toBeDefined();
     });
 
     it.each(["models", "providers"] as const)("shows newly archived %s in the archive section", async view => {

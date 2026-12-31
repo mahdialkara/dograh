@@ -3,7 +3,6 @@
 from collections.abc import Mapping
 from typing import Any
 
-from api.services.managed_model_services import MPS_CORRELATION_ID_CONTEXT_KEY
 from api.services.workflow.template_variables import CAMPAIGN_SUPPLIED_VARIABLES
 from api.utils.campaign_context import CampaignColumns, CampaignContext
 
@@ -18,7 +17,6 @@ RESERVED_INITIAL_CONTEXT_KEYS = frozenset(
         "model_overrides",
         "model_configuration_snapshot",
         "model_configuration_overrides",
-        MPS_CORRELATION_ID_CONTEXT_KEY,
     }
 )
 

@@ -70,7 +70,6 @@ async def validate_workflow_model_compatibility(
     from api.services.configuration.model_connections import (
         validate_embedding_compatibility,
     )
-    from api.services.managed_model_services import get_dograh_service_api_key
 
     if definition is None:
         # A run that predates pinned definitions has no consumers to check.
@@ -84,33 +83,6 @@ async def validate_workflow_model_compatibility(
         }
     )
     await validate_embedding_compatibility(organization_id, effective, documents)
-    # Legacy explicit QA/voicemail settings remain readable, but must not use a
-    # correlation ID authorized under an unrelated managed service key.
-    key = get_dograh_service_api_key(effective)
-    for node in nodes:
-        data = node.get("data", {})
-        if (
-            data.get("qa_use_workflow_llm") is False
-            and data.get("qa_provider") == "dograh"
-        ):
-            if not key or data.get("qa_api_key") != key:
-                raise HTTPException(
-                    status_code=422,
-                    detail="QA must use the run's selected Dograh service key.",
-                )
-    voicemail = (definition.workflow_configurations or {}).get(
-        "voicemail_detection"
-    ) or {}
-    if (
-        voicemail.get("enabled")
-        and voicemail.get("use_workflow_llm") is False
-        and voicemail.get("provider") == "dograh"
-    ):
-        if not key or voicemail.get("api_key") != key:
-            raise HTTPException(
-                status_code=422,
-                detail="Voicemail detection must use the run's selected Dograh service key.",
-            )
 
 
 def _configuration_failure(exc: Exception) -> HTTPException:

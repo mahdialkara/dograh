@@ -29,7 +29,6 @@ from api.services.telephony.factory import (
 )
 from api.services.telephony.inbound_call import (
     InboundCall,
-    InboundQuotaExceeded,
     admit_inbound_call,
 )
 from api.services.telephony.status_processor import (
@@ -271,9 +270,6 @@ async def _serve_inbound(
             workflow_run_id = run.id
     except CallConcurrencyLimitError:
         await _hang_up(socket, 4429, "Concurrent call limit reached")
-        return
-    except InboundQuotaExceeded:
-        await _hang_up(socket, 4402, "Quota exceeded")
         return
     except DuplicateInboundCall:
         await _hang_up(socket, 4409, "Call already handled")

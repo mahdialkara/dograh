@@ -15,8 +15,8 @@ vi.mock("./useModelConnections", () => ({ useModelConnections: vi.fn() }));
 vi.mock("@/context/OrgConfigContext", () => ({ useOrgConfig: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn() } }));
 
-const catalog: ModelConnectionCatalog = { services: { llm: { dograh: { title: "Dograh", credential_fields: { api_key: { title: "API key", anyOf: [{ type: "string" }, { type: "array", items: { type: "string" } }] } }, credential_required: ["api_key"], connection_fields: {}, settings_schema: { properties: {} } } } } };
-const connection: ProviderConnection = { uuid: "existing", name: "Dograh", provider: "dograh", is_active: true, revision: 3, connection_settings: {}, configured_credentials: ["api_key"] };
+const catalog: ModelConnectionCatalog = { services: { llm: { sarvam: { title: "Sarvam", credential_fields: { api_key: { title: "API key", anyOf: [{ type: "string" }, { type: "array", items: { type: "string" } }] } }, credential_required: ["api_key"], connection_fields: {}, settings_schema: { properties: {} } } } } };
+const connection: ProviderConnection = { uuid: "existing", name: "Sarvam", provider: "sarvam", is_active: true, revision: 3, connection_settings: {}, configured_credentials: ["api_key"] };
 const reload = vi.fn();
 const refreshConfig = vi.fn();
 
@@ -35,7 +35,7 @@ describe("provider connection pages", () => {
         expect(screen.queryByRole("dialog")).toBeNull();
         expect(screen.getByRole("link", { name: "All provider connections" }).getAttribute("href")).toBe("/provider-connections");
         expect(screen.getByText("Configured")).toBeDefined();
-        expect(screen.queryByLabelText("Service Key")).toBeNull();
+        expect(screen.queryByLabelText("API Key")).toBeNull();
         fireEvent.change(screen.getByLabelText("Connection name"), { target: { value: "Renamed" } });
         fireEvent.click(screen.getByRole("button", { name: "Save Connection" }));
         await waitFor(() => expect(refreshConfig).toHaveBeenCalledOnce());
@@ -46,12 +46,12 @@ describe("provider connection pages", () => {
         render(<ProviderConnectionPage />);
         expect(screen.queryByRole("dialog")).toBeNull();
         fireEvent.change(screen.getByLabelText("Connection name"), { target: { value: "Second account" } });
-        fireEvent.change(screen.getByLabelText("Service Key"), { target: { value: "first" } });
-        fireEvent.click(screen.getByRole("button", { name: "Add Service Key" }));
-        fireEvent.change(screen.getByLabelText("Service Key 2"), { target: { value: "second" } });
+        fireEvent.change(screen.getByLabelText("API Key"), { target: { value: "first" } });
+        fireEvent.click(screen.getByRole("button", { name: "Add API Key" }));
+        fireEvent.change(screen.getByLabelText("API Key 2"), { target: { value: "second" } });
         fireEvent.click(screen.getByRole("button", { name: "Save Connection" }));
         await waitFor(() => expect(replace).toHaveBeenCalledWith("/provider-connections/created"));
-        expect(createProviderConnection).toHaveBeenCalledWith({ body: { provider: "dograh", name: "Second account", credentials: { api_key: ["first", "second"] }, connection_settings: {} } });
+        expect(createProviderConnection).toHaveBeenCalledWith({ body: { provider: "sarvam", name: "Second account", credentials: { api_key: ["first", "second"] }, connection_settings: {} } });
     });
 
     it("shows unavailable connections without offering an empty editor", () => {

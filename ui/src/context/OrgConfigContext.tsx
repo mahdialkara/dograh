@@ -10,12 +10,6 @@ import { detailFromError } from '@/lib/apiError';
 import type { AuthUser } from '@/lib/auth';
 import { useAuth } from '@/lib/auth';
 
-interface OrganizationPricing {
-    price_per_second_usd: number | null;
-    currency: string;
-    billing_enabled: boolean;
-}
-
 interface OrgConfigContextType {
     orgContext: OrganizationContextResponse | null;
     userConfig: UserConfigurationRequestResponseSchema | null;
@@ -23,33 +17,17 @@ interface OrgConfigContextType {
     error: Error | null;
     refreshConfig: () => Promise<void>;
     user: AuthUser | null;
-    organizationPricing: OrganizationPricing | null;
     organizationPreferences: OrganizationPreferencesResponse | null;
     externalPbxIntegrationsEnabled: boolean;
 }
 
 const OrgConfigContext = createContext<OrgConfigContextType | null>(null);
 
-const pricingFromUserConfig = (
-    userConfig: UserConfigurationRequestResponseSchema,
-): OrganizationPricing | null => {
-    if (!userConfig.organization_pricing) {
-        return null;
-    }
-
-    return {
-        price_per_second_usd: userConfig.organization_pricing.price_per_second_usd as number | null,
-        currency: (userConfig.organization_pricing.currency as string) || 'USD',
-        billing_enabled: (userConfig.organization_pricing.billing_enabled as boolean) || false,
-    };
-};
-
 export function OrgConfigProvider({ children }: { children: ReactNode }) {
     const [orgContext, setOrgContext] = useState<OrganizationContextResponse | null>(null);
     const [userConfig, setUserConfig] = useState<UserConfigurationRequestResponseSchema | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<Error | null>(null);
-    const [organizationPricing, setOrganizationPricing] = useState<OrganizationPricing | null>(null);
     const [organizationPreferences, setOrganizationPreferences] = useState<OrganizationPreferencesResponse | null>(null);
 
     const auth = useAuth();
@@ -87,7 +65,6 @@ export function OrgConfigProvider({ children }: { children: ReactNode }) {
 
             if (userConfigResponse.data) {
                 setUserConfig(userConfigResponse.data);
-                setOrganizationPricing(pricingFromUserConfig(userConfigResponse.data));
             }
 
             if (preferencesResponse.data) {
@@ -123,7 +100,6 @@ export function OrgConfigProvider({ children }: { children: ReactNode }) {
                 error,
                 refreshConfig,
                 user: auth.user,
-                organizationPricing,
                 organizationPreferences,
                 externalPbxIntegrationsEnabled:
                     organizationPreferences?.external_pbx_integrations_enabled ?? false,

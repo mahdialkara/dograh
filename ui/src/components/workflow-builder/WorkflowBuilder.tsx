@@ -8,12 +8,10 @@ import { useEffect, useRef, useState } from 'react';
 
 import { continueBuilderConversationApiV1WorkflowBuilderSessionIdContinuePost, getBuilderSessionApiV1WorkflowBuilderSessionIdGet, openWorkflowBuilderSessionApiV1WorkflowBuilderWorkflowWorkflowIdSessionPost, restoreBuilderStartApiV1WorkflowBuilderSessionIdRestorePost, saveBuilderSessionApiV1WorkflowBuilderSessionIdSavePost, undoBuilderEditApiV1WorkflowBuilderSessionIdUndoPost } from '@/client/sdk.gen';
 import type { BuilderConversation, BuilderSession, BuilderTurnRequest, CallBrief } from '@/client/types.gen';
-import { useModelSetup } from '@/components/onboarding/useModelSetup';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { ApprovalCard } from '@/components/workflow-builder/ApprovalCard';
 import { ACCOUNT_STARTERS, AGENT_STARTERS, type Starter } from '@/components/workflow-builder/assistantContext';
-import { BuilderDograhGate } from '@/components/workflow-builder/BuilderDograhGate';
 import { BuilderMemoryPanel } from '@/components/workflow-builder/BuilderMemoryPanel';
 import { BUILDER_STARTERS,BuilderPromptPlaceholder } from '@/components/workflow-builder/BuilderPromptPlaceholder';
 import { ConversationHistory, formatConversationDate } from '@/components/workflow-builder/ConversationHistory';
@@ -22,8 +20,6 @@ import { PreviousConversationCard } from '@/components/workflow-builder/Previous
 import { QuestionCards } from '@/components/workflow-builder/QuestionCards';
 import { type BuilderError, useBuilderExecution } from '@/components/workflow-builder/useBuilderExecution';
 import { PostHogEvent } from '@/constants/posthog-events';
-import { useAccess } from '@/context/AccessContext';
-import { Perm } from '@/lib/access/permissions';
 import { detailFromError } from '@/lib/apiError';
 import { useAuth } from '@/lib/auth';
 import { createUuid } from '@/lib/uuid';
@@ -59,7 +55,6 @@ function expired(conversation?: BuilderConversation | null): boolean {
 
 export function WorkflowBuilder({ workflowId, disabled = false, onSaved, onBusyChange, surface = 'builder' }: WorkflowBuilderProps) {
     const router = useRouter();
-    const { access, can } = useAccess();
     const { user, loading: authLoading, getAccessToken } = useAuth();
     const organization = user && ('selectedTeam' in user ? user.selectedTeam?.id : 'organizationId' in user ? user.organizationId : '');
     const assistant = surface === 'assistant';
@@ -84,20 +79,12 @@ export function WorkflowBuilder({ workflowId, disabled = false, onSaved, onBusyC
     const [saving, setSaving] = useState(false);
     const [status, setStatus] = useState('');
     const [error, setError] = useState<BuilderError | null>(null);
-    const needsCredits = error?.code === 'dograh-insufficient-credits';
-    // `can` answers yes until permissions load. A link to a page the member
-    // cannot open is worse than the hint, so this one waits for them.
-    const canViewBilling = access !== null && can(Perm.BILLING_READ);
     const [optimisticMessage, setOptimisticMessage] = useState('');
     const bottom = useRef<HTMLDivElement>(null);
     const composer = useRef<HTMLTextAreaElement>(null);
     const openedTracked = useRef(false);
     const hasTyped = useRef(false);
     const shownInterrupts = useRef<Set<string>>(new Set());
-    // OSS users can compose a request before connecting their Dograh account.
-    const { dograh, needsModel, selfHosted, checking: checkingDograh, ensureSetup, setupModal } = useModelSetup('builder');
-    const showDograhGate = needsModel && !selfHosted;
-    const refreshDograh = dograh.refresh;
 
     const execution = useBuilderExecution({
         getAccessToken, onSaved,
@@ -173,15 +160,6 @@ export function WorkflowBuilder({ workflowId, disabled = false, onSaved, onBusyC
     // The authenticated user and organization identify this conversation.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [authLoading, user?.id, organization, workflowId, restoreAttempt]);
-
-    // A refusal that points at the Models page means the key changed since the
-    // status was read; refresh it so the next submission can offer setup.
-    useEffect(() => { if (error?.message.includes('Models page')) void refreshDograh(); }, [error, refreshDograh]);
-    // Once reconnected here, that refusal no longer applies.
-    const onDograhConnected = async () => {
-        await refreshDograh();
-        setError(current => current?.message.includes('Models page') ? null : current);
-    };
 
     useEffect(() => { bottom.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [session?.messages?.length, session?.pending?.length, status]);
 
@@ -300,8 +278,7 @@ export function WorkflowBuilder({ workflowId, disabled = false, onSaved, onBusyC
         return result.data.workflow_id;
     };
     const send = async (content: TurnContent = {}) => {
-        if (!user || !sessionId || busy || saving || restoring || disabled || readOnly || showDograhGate || checkingDograh) return;
-        if (!await ensureSetup()) return;
+        if (!user || !sessionId || busy || saving || restoring || disabled || readOnly) return;
         // The brief: first user message of the session separates "tried" from
         // "just opened". Later turns are iteration, not a fresh attempt.
         if (content.message && !session?.messages?.length) {
@@ -380,13 +357,13 @@ export function WorkflowBuilder({ workflowId, disabled = false, onSaved, onBusyC
                     </div>
                 </div>}
                 <div className={isStarting ? 'space-y-5 px-4 pb-6 text-center' : 'max-h-[65vh] min-h-[380px] flex-1 space-y-5 overflow-y-auto p-5 md:p-7'} aria-live="polite">
-                    {restoring ? <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Restoring conversation…</div> : isStarting && !showDograhGate && <div>
+                    {restoring ? <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Restoring conversation…</div> : isStarting && <div>
                         <h2 className="text-2xl font-medium tracking-tight">{assistant ? 'How can I help?' : workflowId ? 'What would you like to change?' : 'What should your agent do?'}</h2>
                         <p className="mt-3 text-sm leading-6 text-muted-foreground">{assistant ? (workflowId ? 'Ask about this agent and its calls, or describe a change.' : 'Ask about your agents, calls and setup, or start building.') : workflowId ? 'Start a conversation to refine this agent. The builder will use your current saved workflow.' : 'Describe who it should speak with and what it needs to do.'}</p>
                         {!!starters.length && <div className="mt-5 flex flex-wrap justify-center gap-2" aria-label="Ways to start">
                             {starters.map(starter => 'href' in starter
                                 ? <Button key={starter.label} variant="outline" size="sm" asChild><Link href={starter.href}>{starter.label}</Link></Button>
-                                : <Button key={starter.label} variant="outline" size="sm" disabled={locked || checkingDograh} onClick={() => void send({ message: starter.message, capability: starter.capability })}>{starter.label}</Button>)}
+                                : <Button key={starter.label} variant="outline" size="sm" disabled={locked} onClick={() => void send({ message: starter.message, capability: starter.capability })}>{starter.label}</Button>)}
                         </div>}
                     </div>}
                     {!restoring && !readOnly && !messages?.length && session?.previous && <PreviousConversationCard previous={session.previous} disabled={locked} getAccessToken={getAccessToken} onOpen={() => showConversation(session.previous!)} />}
@@ -409,15 +386,12 @@ export function WorkflowBuilder({ workflowId, disabled = false, onSaved, onBusyC
                         <Button variant="outline" size="sm" disabled={execution.stopping} onClick={() => { posthog.capture(PostHogEvent.BUILDER_CANCELLED, { mode: workflowId ? 'edit' : 'create', session_id: sessionId }); void execution.stop(); }}><Square className="mr-2 h-3 w-3" />{execution.stopping ? 'Stopping…' : 'Stop'}</Button>
                     </div>}
                     {error && <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
-                        {needsCredits && !canViewBilling
-                            ? `${error.message} Ask a workspace admin to add credits.`
-                            : error.message}
+                        {error.message}
                         {!sessionId && !restoring && <Button variant="outline" size="sm" onClick={() => setRestoreAttempt(value => value + 1)}>Retry restoring conversation</Button>}
                         {error.message.includes(ENDED) && <Button variant="outline" size="sm" className="mt-2 block" onClick={() => void newConversation()}>Start a new conversation</Button>}
-                        {needsCredits && canViewBilling && <Link href="/billing" target="_blank" rel="noopener noreferrer" className="mt-2 block font-medium underline">Open Billing page</Link>}
                         {error.message.includes('Models page') && <Link href="/model-configurations" className="mt-2 block font-medium underline">Open Models page</Link>}
                     </div>}
-                    {!busy && !awaitingUser && !readOnly && !showDograhGate && session?.can_continue && <Button variant="outline" disabled={disabled || saving || checkingDograh} onClick={() => void send()}>Resume building</Button>}
+                    {!busy && !awaitingUser && !readOnly && session?.can_continue && <Button variant="outline" disabled={disabled || saving} onClick={() => void send()}>Resume building</Button>}
                     <div ref={bottom} />
                 </div>
                 {!!session && !restoring && <BuilderMemoryPanel workflowId={workflowId} checklist={session.checklist ?? []} notes={session.notes ?? {}} disabled={locked || readOnly} getAccessToken={getAccessToken}
@@ -429,18 +403,15 @@ export function WorkflowBuilder({ workflowId, disabled = false, onSaved, onBusyC
                         {saving ? 'Preparing agent…' : 'Test agent'}
                     </Button>
                 </div>}
-                {showDograhGate ? <div className={isStarting ? '' : 'm-4'}>
-                    <BuilderDograhGate reason={dograh.status as 'missing' | 'invalid'} offerBlankCanvas={!workflowId && !assistant} onConnected={onDograhConnected} />
-                </div> : !readOnly && <form className={`rounded-xl border bg-background p-3 ${isStarting ? 'shadow-sm' : 'm-4'}`} onSubmit={event => { event.preventDefault(); if (input.trim()) void send({ message: input.trim() }); }}>
+                {!readOnly && <form className={`rounded-xl border bg-background p-3 ${isStarting ? 'shadow-sm' : 'm-4'}`} onSubmit={event => { event.preventDefault(); if (input.trim()) void send({ message: input.trim() }); }}>
                     <div className="relative">
                         <Textarea ref={composer} aria-label="Describe your agent or request a change" placeholder={showAnimatedPlaceholder ? '' : pendingBrief ? 'Review the requirements above to continue…' : pendingApproval ? 'Review the change above to continue…' : pendingQuestions.length ? 'Answer the questions above to continue…' : assistant && !session?.proposal ? 'Ask a question or describe what you need…' : workflowId || session?.proposal ? 'Ask for a change to your agent…' : 'Build me an agent that…'} className="min-h-[80px] resize-none border-0 shadow-none focus-visible:ring-0" value={input} maxLength={12000} disabled={busy || saving || restoring || awaitingUser || disabled || !sessionId}
                             onChange={event => { if (event.target.value !== '') hasTyped.current = true; setInput(event.target.value); }} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); if (input.trim()) void send({ message: input.trim() }); } }} />
                         <BuilderPromptPlaceholder examples={BUILDER_STARTERS} active={showAnimatedPlaceholder} />
                     </div>
-                    <div className="flex items-center justify-between"><span className="pl-3 text-xs text-muted-foreground">Shift + Enter for a new line</span><Button type="submit" size="icon" aria-label="Send message" disabled={!input.trim() || !sessionId || busy || saving || restoring || disabled || authLoading || !user || awaitingUser || checkingDograh}><ArrowUp className="h-4 w-4" /></Button></div>
+                    <div className="flex items-center justify-between"><span className="pl-3 text-xs text-muted-foreground">Shift + Enter for a new line</span><Button type="submit" size="icon" aria-label="Send message" disabled={!input.trim() || !sessionId || busy || saving || restoring || disabled || authLoading || !user || awaitingUser}><ArrowUp className="h-4 w-4" /></Button></div>
                 </form>}
             </section>
         </div>
-        {setupModal}
     </div>;
 }

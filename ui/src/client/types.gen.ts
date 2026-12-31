@@ -155,114 +155,6 @@ export type AccessContextResponse = {
 };
 
 /**
- * AccountConnectDecision
- */
-export type AccountConnectDecision = {
-    /**
-     * Status
-     */
-    status: 'approved' | 'denied';
-};
-
-/**
- * AccountConnectPoll
- */
-export type AccountConnectPoll = {
-    /**
-     * Status
-     */
-    status: 'pending' | 'connected' | 'denied' | 'expired' | 'collected';
-    /**
-     * Team Name
-     */
-    team_name?: string | null;
-    /**
-     * Key Prefix
-     */
-    key_prefix?: string | null;
-    /**
-     * Made Default
-     */
-    made_default?: boolean;
-};
-
-/**
- * AccountConnectPollRequest
- */
-export type AccountConnectPollRequest = {
-    /**
-     * Device Code
-     */
-    device_code: string;
-};
-
-/**
- * AccountConnectRequest
- */
-export type AccountConnectRequest = {
-    /**
-     * User Code
-     */
-    user_code: string;
-    /**
-     * Install Name
-     */
-    install_name: string;
-    /**
-     * Install Url
-     */
-    install_url?: string | null;
-    /**
-     * Status
-     */
-    status: 'pending' | 'approved' | 'denied' | 'issued';
-    /**
-     * Expires In
-     */
-    expires_in: number;
-};
-
-/**
- * AccountConnectStart
- */
-export type AccountConnectStart = {
-    /**
-     * Device Code
-     */
-    device_code: string;
-    /**
-     * User Code
-     */
-    user_code: string;
-    /**
-     * Verification Uri
-     */
-    verification_uri: string;
-    /**
-     * Verification Uri Complete
-     */
-    verification_uri_complete: string;
-    /**
-     * Expires In
-     */
-    expires_in: number;
-    /**
-     * Interval
-     */
-    interval: number;
-};
-
-/**
- * AccountConnectStartRequest
- */
-export type AccountConnectStartRequest = {
-    /**
-     * Install Url
-     */
-    install_url?: string | null;
-};
-
-/**
  * ActiveCallsResponse
  */
 export type ActiveCallsResponse = {
@@ -403,52 +295,6 @@ export type AutoscaleMetricResponse = {
 };
 
 /**
- * AvailablePhoneNumber
- *
- * A number the organization could rent on a managed configuration.
- */
-export type AvailablePhoneNumber = {
-    /**
-     * Number
-     */
-    number: string;
-    /**
-     * Country Iso
-     */
-    country_iso: string;
-    /**
-     * Number Type
-     */
-    number_type: string;
-    /**
-     * Region
-     */
-    region?: string | null;
-    /**
-     * City
-     */
-    city?: string | null;
-    /**
-     * Rate Center
-     */
-    rate_center?: string | null;
-    /**
-     * Monthly Price Credits
-     */
-    monthly_price_credits: string;
-};
-
-/**
- * AvailablePhoneNumbersResponse
- */
-export type AvailablePhoneNumbersResponse = {
-    /**
-     * Numbers
-     */
-    numbers: Array<AvailablePhoneNumber>;
-};
-
-/**
  * BatchRecordingCreateRequestSchema
  *
  * Request schema for creating one or more recording records after upload.
@@ -502,96 +348,6 @@ export type BatchRecordingUploadResponseSchema = {
      * Signed form for each file
      */
     items: Array<RecordingUploadResponseSchema>;
-};
-
-/**
- * BillingPaymentResponse
- */
-export type BillingPaymentResponse = {
-    /**
-     * Payment Order Id
-     */
-    payment_order_id: number;
-    /**
-     * Paid At
-     */
-    paid_at: string;
-    /**
-     * Amount Minor
-     */
-    amount_minor: number;
-    /**
-     * Currency
-     */
-    currency: string;
-    /**
-     * Gateway Payment Id
-     */
-    gateway_payment_id?: string | null;
-    /**
-     * Invoice Number
-     */
-    invoice_number?: string | null;
-    /**
-     * Invoice Status
-     */
-    invoice_status: 'issued' | 'pending' | 'unavailable';
-};
-
-/**
- * BillingPaymentsResponse
- */
-export type BillingPaymentsResponse = {
-    /**
-     * Payments
-     */
-    payments: Array<BillingPaymentResponse>;
-};
-
-/**
- * BillingRateResponse
- *
- * One per-minute rate, as MPS charges it to this workspace.
- */
-export type BillingRateResponse = {
-    /**
-     * Display Name
-     */
-    display_name: string;
-    /**
-     * Price Per Minute
-     */
-    price_per_minute: number;
-    /**
-     * Currency
-     */
-    currency: string;
-    /**
-     * Rounding Policy
-     */
-    rounding_policy: string;
-};
-
-/**
- * BillingRatesResponse
- */
-export type BillingRatesResponse = {
-    platform_fee?: BillingRateResponse | null;
-    dograh_models?: BillingRateResponse | null;
-};
-
-/**
- * Body_transcribe_audio_api_v1_workflow_recordings_transcribe_post
- */
-export type BodyTranscribeAudioApiV1WorkflowRecordingsTranscribePost = {
-    /**
-     * File
-     */
-    file: Blob | File;
-    /**
-     * Language
-     */
-    language?: string;
 };
 
 /**
@@ -1927,43 +1683,27 @@ export type CreateFolderRequest = {
 };
 
 /**
- * CreateServiceKeyRequest
+ * CreateMemberRequest
+ *
+ * An admin giving someone access to this workspace.
  */
-export type CreateServiceKeyRequest = {
+export type CreateMemberRequest = {
+    /**
+     * Email
+     */
+    email: string;
     /**
      * Name
      */
-    name: string;
+    name?: string | null;
     /**
-     * Expires In Days
+     * Password
      */
-    expires_in_days?: number | null;
-};
-
-/**
- * CreateServiceKeyResponse
- */
-export type CreateServiceKeyResponse = {
+    password?: string | null;
     /**
-     * Id
+     * Role
      */
-    id: number;
-    /**
-     * Name
-     */
-    name: string;
-    /**
-     * Service Key
-     */
-    service_key: string;
-    /**
-     * Key Prefix
-     */
-    key_prefix: string;
-    /**
-     * Expires At
-     */
-    expires_at?: string | null;
+    role?: string | null;
 };
 
 /**
@@ -2117,24 +1857,6 @@ export type CreateWorkflowRunResponse = {
 };
 
 /**
- * CreateWorkflowTemplateRequest
- */
-export type CreateWorkflowTemplateRequest = {
-    /**
-     * Call Type
-     */
-    call_type: 'inbound' | 'outbound';
-    /**
-     * Use Case
-     */
-    use_case: string;
-    /**
-     * Activity Description
-     */
-    activity_description: string;
-};
-
-/**
  * CreatedByResponse
  *
  * Response schema for the user who created a tool.
@@ -2148,6 +1870,40 @@ export type CreatedByResponse = {
      * Provider Id
      */
     provider_id: string;
+};
+
+/**
+ * CreatedMemberResponse
+ */
+export type CreatedMemberResponse = {
+    /**
+     * User Id
+     */
+    user_id: number;
+    /**
+     * Display Name
+     */
+    display_name?: string | null;
+    /**
+     * Email
+     */
+    email?: string | null;
+    /**
+     * Role
+     */
+    role: string;
+    /**
+     * Joined At
+     */
+    joined_at?: string | null;
+    /**
+     * Is You
+     */
+    is_you?: boolean;
+    /**
+     * Account Created
+     */
+    account_created?: boolean;
 };
 
 /**
@@ -2180,40 +1936,6 @@ export type CredentialResponse = {
      * Updated At
      */
     updated_at: string | null;
-};
-
-/**
- * CurrentUsageResponse
- */
-export type CurrentUsageResponse = {
-    /**
-     * Period Start
-     */
-    period_start: string;
-    /**
-     * Period End
-     */
-    period_end: string;
-    /**
-     * Used Dograh Tokens
-     */
-    used_dograh_tokens: number;
-    /**
-     * Total Duration Seconds
-     */
-    total_duration_seconds: number;
-    /**
-     * Used Amount Usd
-     */
-    used_amount_usd?: number | null;
-    /**
-     * Currency
-     */
-    currency?: string | null;
-    /**
-     * Price Per Second Usd
-     */
-    price_per_second_usd?: number | null;
 };
 
 /**
@@ -2250,58 +1972,6 @@ export type DailyReportResponse = {
     call_duration_distribution: Array<{
         [key: string]: unknown;
     }>;
-};
-
-/**
- * DailyUsageBreakdownResponse
- */
-export type DailyUsageBreakdownResponse = {
-    /**
-     * Breakdown
-     */
-    breakdown: Array<DailyUsageItem>;
-    /**
-     * Total Minutes
-     */
-    total_minutes: number;
-    /**
-     * Total Cost Usd
-     */
-    total_cost_usd?: number | null;
-    /**
-     * Total Dograh Tokens
-     */
-    total_dograh_tokens: number;
-    /**
-     * Currency
-     */
-    currency?: string | null;
-};
-
-/**
- * DailyUsageItem
- */
-export type DailyUsageItem = {
-    /**
-     * Date
-     */
-    date: string;
-    /**
-     * Minutes
-     */
-    minutes: number;
-    /**
-     * Cost Usd
-     */
-    cost_usd?: number | null;
-    /**
-     * Dograh Tokens
-     */
-    dograh_tokens: number;
-    /**
-     * Call Count
-     */
-    call_count: number;
 };
 
 /**
@@ -2717,20 +2387,6 @@ export type DocumentUploadResponseSchema = {
 };
 
 /**
- * DograhAccountStatus
- */
-export type DograhAccountStatus = {
-    /**
-     * Status
-     */
-    status: 'connected' | 'missing' | 'invalid';
-    /**
-     * Own Model Available
-     */
-    own_model_available?: boolean;
-};
-
-/**
  * DuplicateTemplateRequest
  */
 export type DuplicateTemplateRequest = {
@@ -2742,87 +2398,6 @@ export type DuplicateTemplateRequest = {
      * Workflow Name
      */
     workflow_name: string;
-};
-
-/**
- * EmailConnectConfirmRequest
- */
-export type EmailConnectConfirmRequest = {
-    /**
-     * Device Code
-     */
-    device_code: string;
-    /**
-     * Team Id
-     */
-    team_id: string;
-};
-
-/**
- * EmailConnectStart
- */
-export type EmailConnectStart = {
-    /**
-     * Device Code
-     */
-    device_code: string;
-    /**
-     * Expires In
-     */
-    expires_in: number;
-};
-
-/**
- * EmailConnectStartRequest
- */
-export type EmailConnectStartRequest = {
-    /**
-     * Install Url
-     */
-    install_url?: string | null;
-    /**
-     * Email
-     */
-    email: string;
-};
-
-/**
- * EmailConnectTeam
- */
-export type EmailConnectTeam = {
-    /**
-     * Id
-     */
-    id: string;
-    /**
-     * Name
-     */
-    name: string;
-};
-
-/**
- * EmailConnectVerifyRequest
- */
-export type EmailConnectVerifyRequest = {
-    /**
-     * Device Code
-     */
-    device_code: string;
-    /**
-     * Code
-     */
-    code: string;
-};
-
-/**
- * EmailConnectVerifyResponse
- */
-export type EmailConnectVerifyResponse = {
-    selected_team: EmailConnectTeam;
-    /**
-     * Teams
-     */
-    teams: Array<EmailConnectTeam>;
 };
 
 /**
@@ -3645,169 +3220,6 @@ export type LoginRequest = {
 };
 
 /**
- * MPSBillingAccountResponse
- */
-export type MpsBillingAccountResponse = {
-    /**
-     * Id
-     */
-    id: number;
-    /**
-     * Organization Id
-     */
-    organization_id: number;
-    /**
-     * Billing Mode
-     */
-    billing_mode: string;
-    /**
-     * Cached Balance Credits
-     */
-    cached_balance_credits: number;
-    /**
-     * Currency
-     */
-    currency: string;
-};
-
-/**
- * MPSBillingCreditsResponse
- */
-export type MpsBillingCreditsResponse = {
-    /**
-     * Total Credits Used
-     */
-    total_credits_used?: number;
-    /**
-     * Remaining Credits
-     */
-    remaining_credits?: number;
-    /**
-     * Total Quota
-     */
-    total_quota?: number;
-    account?: MpsBillingAccountResponse | null;
-    /**
-     * Ledger Entries
-     */
-    ledger_entries?: Array<MpsCreditLedgerEntryResponse>;
-    /**
-     * Total Count
-     */
-    total_count?: number;
-    /**
-     * Page
-     */
-    page?: number;
-    /**
-     * Limit
-     */
-    limit?: number;
-    /**
-     * Total Pages
-     */
-    total_pages?: number;
-    /**
-     * Connected Account
-     */
-    connected_account?: boolean;
-    /**
-     * Connected Account Name
-     */
-    connected_account_name?: string | null;
-};
-
-/**
- * MPSCreditLedgerEntryResponse
- */
-export type MpsCreditLedgerEntryResponse = {
-    /**
-     * Id
-     */
-    id: number;
-    /**
-     * Entry Type
-     */
-    entry_type: string;
-    /**
-     * Origin
-     */
-    origin?: string | null;
-    /**
-     * Credits Delta
-     */
-    credits_delta: number;
-    /**
-     * Balance After
-     */
-    balance_after: number;
-    /**
-     * Amount Minor
-     */
-    amount_minor?: number | null;
-    /**
-     * Amount Currency
-     */
-    amount_currency?: string | null;
-    /**
-     * Payment Order Id
-     */
-    payment_order_id?: number | null;
-    /**
-     * Metric Code
-     */
-    metric_code?: string | null;
-    /**
-     * Correlation Id
-     */
-    correlation_id?: string | null;
-    /**
-     * Aggregation Key
-     */
-    aggregation_key?: string | null;
-    /**
-     * Usage Event Id
-     */
-    usage_event_id?: number | null;
-    /**
-     * Workflow Run Id
-     */
-    workflow_run_id?: number | null;
-    /**
-     * Workflow Id
-     */
-    workflow_id?: number | null;
-    /**
-     * Billable Quantity
-     */
-    billable_quantity?: number | null;
-    /**
-     * Quantity Unit
-     */
-    quantity_unit?: string | null;
-    /**
-     * Metadata
-     */
-    metadata?: {
-        [key: string]: unknown;
-    };
-    /**
-     * Created At
-     */
-    created_at: string;
-};
-
-/**
- * MPSCreditPurchaseUrlResponse
- */
-export type MpsCreditPurchaseUrlResponse = {
-    /**
-     * Checkout Url
-     */
-    checkout_url: string;
-};
-
-/**
  * McpRefreshResponse
  *
  * Result of re-discovering an MCP server's tool catalog.
@@ -4303,22 +3715,6 @@ export type OnboardingStateUpdate = {
 };
 
 /**
- * OrganizationConcurrentCallsResponse
- */
-export type OrganizationConcurrentCallsResponse = {
-    /**
-     * Organization Id
-     */
-    organization_id: number;
-    /**
-     * Active Calls
-     *
-     * Occupied concurrent call slots across all workers, including dialing/ringing reservations. Excludes expired slots.
-     */
-    active_calls: number;
-};
-
-/**
  * OrganizationContextResponse
  */
 export type OrganizationContextResponse = {
@@ -4341,14 +3737,6 @@ export type OrganizationModelServicesContext = {
      * Config Source
      */
     config_source: 'organization_v3' | 'empty';
-    /**
-     * Managed Service Version
-     */
-    managed_service_version?: number | null;
-    /**
-     * Uses Managed Service V2
-     */
-    uses_managed_service_v2: boolean;
 };
 
 /**
@@ -4470,26 +3858,6 @@ export type PhoneNumberListResponse = {
      * Phone Numbers
      */
     phone_numbers: Array<PhoneNumberResponse>;
-};
-
-/**
- * PhoneNumberPurchaseRequest
- *
- * Rent a number found through ``available-phone-numbers``.
- */
-export type PhoneNumberPurchaseRequest = {
-    /**
-     * Number
-     */
-    number: string;
-    /**
-     * Idempotency Key
-     */
-    idempotency_key: string;
-    /**
-     * Label
-     */
-    label?: string | null;
 };
 
 /**
@@ -5572,6 +4940,16 @@ export type RedialCampaignRequest = {
 };
 
 /**
+ * ResetMemberPasswordRequest
+ */
+export type ResetMemberPasswordRequest = {
+    /**
+     * Password
+     */
+    password: string;
+};
+
+/**
  * RetryConfigRequest
  */
 export type RetryConfigRequest = {
@@ -5775,48 +5153,6 @@ export type ScheduleConfigResponse = {
      * Slots
      */
     slots: Array<TimeSlotResponse>;
-};
-
-/**
- * ServiceKeyResponse
- */
-export type ServiceKeyResponse = {
-    /**
-     * Name
-     */
-    name: string;
-    /**
-     * Id
-     */
-    id: number;
-    /**
-     * Key Prefix
-     */
-    key_prefix: string;
-    /**
-     * Is Active
-     */
-    is_active: boolean;
-    /**
-     * Created At
-     */
-    created_at: string;
-    /**
-     * Last Used At
-     */
-    last_used_at?: string | null;
-    /**
-     * Expires At
-     */
-    expires_at?: string | null;
-    /**
-     * Archived At
-     */
-    archived_at?: string | null;
-    /**
-     * Created By
-     */
-    created_by?: string | null;
 };
 
 /**
@@ -6210,10 +5546,6 @@ export type TelephonyConfigurationDetail = {
      * Supports Phone Number Sync
      */
     supports_phone_number_sync?: boolean;
-    /**
-     * Can Buy Phone Numbers
-     */
-    can_buy_phone_numbers?: boolean;
     /**
      * Created At
      */
@@ -7396,6 +6728,16 @@ export type UpdateFolderRequest = {
 };
 
 /**
+ * UpdateMemberRoleRequest
+ */
+export type UpdateMemberRoleRequest = {
+    /**
+     * Role
+     */
+    role: string;
+};
+
+/**
  * UpdateToolRequest
  *
  * Request schema for updating a reusable tool.
@@ -7511,10 +6853,6 @@ export type UsageHistoryResponse = {
      */
     runs: Array<WorkflowRunUsageResponse>;
     /**
-     * Total Dograh Tokens
-     */
-    total_dograh_tokens: number;
-    /**
      * Total Duration Seconds
      */
     total_duration_seconds: number;
@@ -7582,12 +6920,6 @@ export type UserConfigurationRequestResponseSchema = {
      * Timezone
      */
     timezone?: string | null;
-    /**
-     * Organization Pricing
-     */
-    organization_pricing?: {
-        [key: string]: number | string | boolean;
-    } | null;
 };
 
 /**
@@ -8574,10 +7906,6 @@ export type WorkflowRunUsageResponse = {
      */
     created_at: string;
     /**
-     * Dograh Token Usage
-     */
-    dograh_token_usage: number;
-    /**
      * Call Duration Seconds
      */
     call_duration_seconds: number;
@@ -8657,10 +7985,6 @@ export type WorkflowRunUsageResponse = {
     gathered_context?: {
         [key: string]: unknown;
     } | null;
-    /**
-     * Charge Usd
-     */
-    charge_usd?: number | null;
 };
 
 /**
@@ -10424,45 +9748,6 @@ export type CreateWorkflowApiV1WorkflowCreateDefinitionPostResponses = {
 };
 
 export type CreateWorkflowApiV1WorkflowCreateDefinitionPostResponse = CreateWorkflowApiV1WorkflowCreateDefinitionPostResponses[keyof CreateWorkflowApiV1WorkflowCreateDefinitionPostResponses];
-
-export type CreateWorkflowFromTemplateApiV1WorkflowCreateTemplatePostData = {
-    body: CreateWorkflowTemplateRequest;
-    headers?: {
-        /**
-         * Authorization
-         */
-        authorization?: string | null;
-        /**
-         * X-Api-Key
-         */
-        'X-API-Key'?: string | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/workflow/create/template';
-};
-
-export type CreateWorkflowFromTemplateApiV1WorkflowCreateTemplatePostErrors = {
-    /**
-     * Not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type CreateWorkflowFromTemplateApiV1WorkflowCreateTemplatePostError = CreateWorkflowFromTemplateApiV1WorkflowCreateTemplatePostErrors[keyof CreateWorkflowFromTemplateApiV1WorkflowCreateTemplatePostErrors];
-
-export type CreateWorkflowFromTemplateApiV1WorkflowCreateTemplatePostResponses = {
-    /**
-     * Successful Response
-     */
-    200: WorkflowResponse;
-};
-
-export type CreateWorkflowFromTemplateApiV1WorkflowCreateTemplatePostResponse = CreateWorkflowFromTemplateApiV1WorkflowCreateTemplatePostResponses[keyof CreateWorkflowFromTemplateApiV1WorkflowCreateTemplatePostResponses];
 
 export type GetWorkflowCountApiV1WorkflowCountGetData = {
     body?: never;
@@ -12396,7 +11681,7 @@ export type GetVoicesApiV1UserConfigurationsVoicesProviderGetData = {
         /**
          * Provider
          */
-        provider: 'elevenlabs' | 'deepgram' | 'sarvam' | 'cartesia' | 'dograh' | 'rime';
+        provider: 'elevenlabs' | 'deepgram' | 'sarvam' | 'cartesia' | 'rime';
     };
     query?: {
         /**
@@ -14526,109 +13811,6 @@ export type SyncPhoneNumbersApiV1OrganizationsTelephonyConfigsConfigIdPhoneNumbe
 
 export type SyncPhoneNumbersApiV1OrganizationsTelephonyConfigsConfigIdPhoneNumbersSyncPostResponse = SyncPhoneNumbersApiV1OrganizationsTelephonyConfigsConfigIdPhoneNumbersSyncPostResponses[keyof SyncPhoneNumbersApiV1OrganizationsTelephonyConfigsConfigIdPhoneNumbersSyncPostResponses];
 
-export type SearchAvailablePhoneNumbersApiV1OrganizationsTelephonyConfigsConfigIdAvailablePhoneNumbersGetData = {
-    body?: never;
-    headers?: {
-        /**
-         * Authorization
-         */
-        authorization?: string | null;
-        /**
-         * X-Api-Key
-         */
-        'X-API-Key'?: string | null;
-    };
-    path: {
-        /**
-         * Config Id
-         */
-        config_id: number;
-    };
-    query?: {
-        /**
-         * Country Iso
-         */
-        country_iso?: string;
-        /**
-         * Number Type
-         */
-        number_type?: string;
-        /**
-         * Pattern
-         *
-         * Leading digits to match, e.g. an area code such as 415.
-         */
-        pattern?: string | null;
-    };
-    url: '/api/v1/organizations/telephony-configs/{config_id}/available-phone-numbers';
-};
-
-export type SearchAvailablePhoneNumbersApiV1OrganizationsTelephonyConfigsConfigIdAvailablePhoneNumbersGetErrors = {
-    /**
-     * Not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type SearchAvailablePhoneNumbersApiV1OrganizationsTelephonyConfigsConfigIdAvailablePhoneNumbersGetError = SearchAvailablePhoneNumbersApiV1OrganizationsTelephonyConfigsConfigIdAvailablePhoneNumbersGetErrors[keyof SearchAvailablePhoneNumbersApiV1OrganizationsTelephonyConfigsConfigIdAvailablePhoneNumbersGetErrors];
-
-export type SearchAvailablePhoneNumbersApiV1OrganizationsTelephonyConfigsConfigIdAvailablePhoneNumbersGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: AvailablePhoneNumbersResponse;
-};
-
-export type SearchAvailablePhoneNumbersApiV1OrganizationsTelephonyConfigsConfigIdAvailablePhoneNumbersGetResponse = SearchAvailablePhoneNumbersApiV1OrganizationsTelephonyConfigsConfigIdAvailablePhoneNumbersGetResponses[keyof SearchAvailablePhoneNumbersApiV1OrganizationsTelephonyConfigsConfigIdAvailablePhoneNumbersGetResponses];
-
-export type PurchasePhoneNumberApiV1OrganizationsTelephonyConfigsConfigIdPhoneNumbersPurchasePostData = {
-    body: PhoneNumberPurchaseRequest;
-    headers?: {
-        /**
-         * Authorization
-         */
-        authorization?: string | null;
-        /**
-         * X-Api-Key
-         */
-        'X-API-Key'?: string | null;
-    };
-    path: {
-        /**
-         * Config Id
-         */
-        config_id: number;
-    };
-    query?: never;
-    url: '/api/v1/organizations/telephony-configs/{config_id}/phone-numbers/purchase';
-};
-
-export type PurchasePhoneNumberApiV1OrganizationsTelephonyConfigsConfigIdPhoneNumbersPurchasePostErrors = {
-    /**
-     * Not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type PurchasePhoneNumberApiV1OrganizationsTelephonyConfigsConfigIdPhoneNumbersPurchasePostError = PurchasePhoneNumberApiV1OrganizationsTelephonyConfigsConfigIdPhoneNumbersPurchasePostErrors[keyof PurchasePhoneNumberApiV1OrganizationsTelephonyConfigsConfigIdPhoneNumbersPurchasePostErrors];
-
-export type PurchasePhoneNumberApiV1OrganizationsTelephonyConfigsConfigIdPhoneNumbersPurchasePostResponses = {
-    /**
-     * Successful Response
-     */
-    200: PhoneNumberResponse;
-};
-
-export type PurchasePhoneNumberApiV1OrganizationsTelephonyConfigsConfigIdPhoneNumbersPurchasePostResponse = PurchasePhoneNumberApiV1OrganizationsTelephonyConfigsConfigIdPhoneNumbersPurchasePostResponses[keyof PurchasePhoneNumberApiV1OrganizationsTelephonyConfigsConfigIdPhoneNumbersPurchasePostResponses];
-
 export type DeletePhoneNumberApiV1OrganizationsTelephonyConfigsConfigIdPhoneNumbersPhoneNumberIdDeleteData = {
     body?: never;
     headers?: {
@@ -15754,7 +14936,7 @@ export type GetPresignedUploadUrlApiV1S3PresignedUploadUrlPostResponses = {
 
 export type GetPresignedUploadUrlApiV1S3PresignedUploadUrlPostResponse = GetPresignedUploadUrlApiV1S3PresignedUploadUrlPostResponses[keyof GetPresignedUploadUrlApiV1S3PresignedUploadUrlPostResponses];
 
-export type GetServiceKeysApiV1UserServiceKeysGetData = {
+export type GetDailyReportApiV1OrganizationsReportsDailyGetData = {
     body?: never;
     headers?: {
         /**
@@ -15767,665 +14949,30 @@ export type GetServiceKeysApiV1UserServiceKeysGetData = {
         'X-API-Key'?: string | null;
     };
     path?: never;
-    query?: {
+    query: {
         /**
-         * Include Archived
-         */
-        include_archived?: boolean;
-    };
-    url: '/api/v1/user/service-keys';
-};
-
-export type GetServiceKeysApiV1UserServiceKeysGetErrors = {
-    /**
-     * Not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetServiceKeysApiV1UserServiceKeysGetError = GetServiceKeysApiV1UserServiceKeysGetErrors[keyof GetServiceKeysApiV1UserServiceKeysGetErrors];
-
-export type GetServiceKeysApiV1UserServiceKeysGetResponses = {
-    /**
-     * Response Get Service Keys Api V1 User Service Keys Get
-     *
-     * Successful Response
-     */
-    200: Array<ServiceKeyResponse>;
-};
-
-export type GetServiceKeysApiV1UserServiceKeysGetResponse = GetServiceKeysApiV1UserServiceKeysGetResponses[keyof GetServiceKeysApiV1UserServiceKeysGetResponses];
-
-export type CreateServiceKeyApiV1UserServiceKeysPostData = {
-    body: CreateServiceKeyRequest;
-    headers?: {
-        /**
-         * Authorization
-         */
-        authorization?: string | null;
-        /**
-         * X-Api-Key
-         */
-        'X-API-Key'?: string | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/user/service-keys';
-};
-
-export type CreateServiceKeyApiV1UserServiceKeysPostErrors = {
-    /**
-     * Not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type CreateServiceKeyApiV1UserServiceKeysPostError = CreateServiceKeyApiV1UserServiceKeysPostErrors[keyof CreateServiceKeyApiV1UserServiceKeysPostErrors];
-
-export type CreateServiceKeyApiV1UserServiceKeysPostResponses = {
-    /**
-     * Successful Response
-     */
-    200: CreateServiceKeyResponse;
-};
-
-export type CreateServiceKeyApiV1UserServiceKeysPostResponse = CreateServiceKeyApiV1UserServiceKeysPostResponses[keyof CreateServiceKeyApiV1UserServiceKeysPostResponses];
-
-export type ArchiveServiceKeyApiV1UserServiceKeysServiceKeyIdDeleteData = {
-    body?: never;
-    headers?: {
-        /**
-         * Authorization
-         */
-        authorization?: string | null;
-        /**
-         * X-Api-Key
-         */
-        'X-API-Key'?: string | null;
-    };
-    path: {
-        /**
-         * Service Key Id
-         */
-        service_key_id: string;
-    };
-    query?: never;
-    url: '/api/v1/user/service-keys/{service_key_id}';
-};
-
-export type ArchiveServiceKeyApiV1UserServiceKeysServiceKeyIdDeleteErrors = {
-    /**
-     * Not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ArchiveServiceKeyApiV1UserServiceKeysServiceKeyIdDeleteError = ArchiveServiceKeyApiV1UserServiceKeysServiceKeyIdDeleteErrors[keyof ArchiveServiceKeyApiV1UserServiceKeysServiceKeyIdDeleteErrors];
-
-export type ArchiveServiceKeyApiV1UserServiceKeysServiceKeyIdDeleteResponses = {
-    /**
-     * Successful Response
-     */
-    200: unknown;
-};
-
-export type ReactivateServiceKeyApiV1UserServiceKeysServiceKeyIdReactivatePutData = {
-    body?: never;
-    headers?: {
-        /**
-         * Authorization
-         */
-        authorization?: string | null;
-        /**
-         * X-Api-Key
-         */
-        'X-API-Key'?: string | null;
-    };
-    path: {
-        /**
-         * Service Key Id
-         */
-        service_key_id: string;
-    };
-    query?: never;
-    url: '/api/v1/user/service-keys/{service_key_id}/reactivate';
-};
-
-export type ReactivateServiceKeyApiV1UserServiceKeysServiceKeyIdReactivatePutErrors = {
-    /**
-     * Not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ReactivateServiceKeyApiV1UserServiceKeysServiceKeyIdReactivatePutError = ReactivateServiceKeyApiV1UserServiceKeysServiceKeyIdReactivatePutErrors[keyof ReactivateServiceKeyApiV1UserServiceKeysServiceKeyIdReactivatePutErrors];
-
-export type ReactivateServiceKeyApiV1UserServiceKeysServiceKeyIdReactivatePutResponses = {
-    /**
-     * Successful Response
-     */
-    200: unknown;
-};
-
-export type StartDograhEmailConnectData = {
-    body: EmailConnectStartRequest;
-    headers?: {
-        /**
-         * Authorization
-         */
-        authorization?: string | null;
-        /**
-         * X-Api-Key
-         */
-        'X-API-Key'?: string | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/dograh-account/connect/email/start';
-};
-
-export type StartDograhEmailConnectErrors = {
-    /**
-     * Not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type StartDograhEmailConnectError = StartDograhEmailConnectErrors[keyof StartDograhEmailConnectErrors];
-
-export type StartDograhEmailConnectResponses = {
-    /**
-     * Successful Response
-     */
-    200: EmailConnectStart;
-};
-
-export type StartDograhEmailConnectResponse = StartDograhEmailConnectResponses[keyof StartDograhEmailConnectResponses];
-
-export type VerifyDograhEmailConnectData = {
-    body: EmailConnectVerifyRequest;
-    headers?: {
-        /**
-         * Authorization
-         */
-        authorization?: string | null;
-        /**
-         * X-Api-Key
-         */
-        'X-API-Key'?: string | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/dograh-account/connect/email/verify';
-};
-
-export type VerifyDograhEmailConnectErrors = {
-    /**
-     * Not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type VerifyDograhEmailConnectError = VerifyDograhEmailConnectErrors[keyof VerifyDograhEmailConnectErrors];
-
-export type VerifyDograhEmailConnectResponses = {
-    /**
-     * Successful Response
-     */
-    200: EmailConnectVerifyResponse;
-};
-
-export type VerifyDograhEmailConnectResponse = VerifyDograhEmailConnectResponses[keyof VerifyDograhEmailConnectResponses];
-
-export type ConfirmDograhEmailConnectData = {
-    body: EmailConnectConfirmRequest;
-    headers?: {
-        /**
-         * Authorization
-         */
-        authorization?: string | null;
-        /**
-         * X-Api-Key
-         */
-        'X-API-Key'?: string | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/dograh-account/connect/email/confirm';
-};
-
-export type ConfirmDograhEmailConnectErrors = {
-    /**
-     * Not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ConfirmDograhEmailConnectError = ConfirmDograhEmailConnectErrors[keyof ConfirmDograhEmailConnectErrors];
-
-export type ConfirmDograhEmailConnectResponses = {
-    /**
-     * Successful Response
-     */
-    200: AccountConnectPoll;
-};
-
-export type ConfirmDograhEmailConnectResponse = ConfirmDograhEmailConnectResponses[keyof ConfirmDograhEmailConnectResponses];
-
-export type GetDograhAccountStatusData = {
-    body?: never;
-    headers?: {
-        /**
-         * Authorization
-         */
-        authorization?: string | null;
-        /**
-         * X-Api-Key
-         */
-        'X-API-Key'?: string | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/dograh-account/connect/status';
-};
-
-export type GetDograhAccountStatusErrors = {
-    /**
-     * Not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetDograhAccountStatusError = GetDograhAccountStatusErrors[keyof GetDograhAccountStatusErrors];
-
-export type GetDograhAccountStatusResponses = {
-    /**
-     * Successful Response
-     */
-    200: DograhAccountStatus;
-};
-
-export type GetDograhAccountStatusResponse = GetDograhAccountStatusResponses[keyof GetDograhAccountStatusResponses];
-
-export type StartDograhAccountConnectData = {
-    body: AccountConnectStartRequest;
-    headers?: {
-        /**
-         * Authorization
-         */
-        authorization?: string | null;
-        /**
-         * X-Api-Key
-         */
-        'X-API-Key'?: string | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/dograh-account/connect/start';
-};
-
-export type StartDograhAccountConnectErrors = {
-    /**
-     * Not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type StartDograhAccountConnectError = StartDograhAccountConnectErrors[keyof StartDograhAccountConnectErrors];
-
-export type StartDograhAccountConnectResponses = {
-    /**
-     * Successful Response
-     */
-    200: AccountConnectStart;
-};
-
-export type StartDograhAccountConnectResponse = StartDograhAccountConnectResponses[keyof StartDograhAccountConnectResponses];
-
-export type PollDograhAccountConnectData = {
-    body: AccountConnectPollRequest;
-    headers?: {
-        /**
-         * Authorization
-         */
-        authorization?: string | null;
-        /**
-         * X-Api-Key
-         */
-        'X-API-Key'?: string | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/dograh-account/connect/poll';
-};
-
-export type PollDograhAccountConnectErrors = {
-    /**
-     * Not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type PollDograhAccountConnectError = PollDograhAccountConnectErrors[keyof PollDograhAccountConnectErrors];
-
-export type PollDograhAccountConnectResponses = {
-    /**
-     * Successful Response
-     */
-    200: AccountConnectPoll;
-};
-
-export type PollDograhAccountConnectResponse = PollDograhAccountConnectResponses[keyof PollDograhAccountConnectResponses];
-
-export type GetDograhAccountConnectRequestData = {
-    body?: never;
-    headers?: {
-        /**
-         * Authorization
-         */
-        authorization?: string | null;
-        /**
-         * X-Api-Key
-         */
-        'X-API-Key'?: string | null;
-    };
-    path: {
-        /**
-         * User Code
-         */
-        user_code: string;
-    };
-    query?: never;
-    url: '/api/v1/dograh-account/connect/requests/{user_code}';
-};
-
-export type GetDograhAccountConnectRequestErrors = {
-    /**
-     * Not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetDograhAccountConnectRequestError = GetDograhAccountConnectRequestErrors[keyof GetDograhAccountConnectRequestErrors];
-
-export type GetDograhAccountConnectRequestResponses = {
-    /**
-     * Successful Response
-     */
-    200: AccountConnectRequest;
-};
-
-export type GetDograhAccountConnectRequestResponse = GetDograhAccountConnectRequestResponses[keyof GetDograhAccountConnectRequestResponses];
-
-export type ApproveDograhAccountConnectRequestData = {
-    body?: never;
-    headers?: {
-        /**
-         * Authorization
-         */
-        authorization?: string | null;
-        /**
-         * X-Api-Key
-         */
-        'X-API-Key'?: string | null;
-    };
-    path: {
-        /**
-         * User Code
-         */
-        user_code: string;
-    };
-    query?: never;
-    url: '/api/v1/dograh-account/connect/requests/{user_code}/approve';
-};
-
-export type ApproveDograhAccountConnectRequestErrors = {
-    /**
-     * Not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ApproveDograhAccountConnectRequestError = ApproveDograhAccountConnectRequestErrors[keyof ApproveDograhAccountConnectRequestErrors];
-
-export type ApproveDograhAccountConnectRequestResponses = {
-    /**
-     * Successful Response
-     */
-    200: AccountConnectDecision;
-};
-
-export type ApproveDograhAccountConnectRequestResponse = ApproveDograhAccountConnectRequestResponses[keyof ApproveDograhAccountConnectRequestResponses];
-
-export type DenyDograhAccountConnectRequestData = {
-    body?: never;
-    headers?: {
-        /**
-         * Authorization
-         */
-        authorization?: string | null;
-        /**
-         * X-Api-Key
-         */
-        'X-API-Key'?: string | null;
-    };
-    path: {
-        /**
-         * User Code
-         */
-        user_code: string;
-    };
-    query?: never;
-    url: '/api/v1/dograh-account/connect/requests/{user_code}/deny';
-};
-
-export type DenyDograhAccountConnectRequestErrors = {
-    /**
-     * Not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type DenyDograhAccountConnectRequestError = DenyDograhAccountConnectRequestErrors[keyof DenyDograhAccountConnectRequestErrors];
-
-export type DenyDograhAccountConnectRequestResponses = {
-    /**
-     * Successful Response
-     */
-    200: AccountConnectDecision;
-};
-
-export type DenyDograhAccountConnectRequestResponse = DenyDograhAccountConnectRequestResponses[keyof DenyDograhAccountConnectRequestResponses];
-
-export type GetOrganizationConcurrentCallsApiV1OrganizationsConcurrentCallsGetData = {
-    body?: never;
-    headers?: {
-        /**
-         * Authorization
-         */
-        authorization?: string | null;
-        /**
-         * X-Api-Key
-         */
-        'X-API-Key'?: string | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/organizations/concurrent-calls';
-};
-
-export type GetOrganizationConcurrentCallsApiV1OrganizationsConcurrentCallsGetErrors = {
-    /**
-     * Missing or invalid credentials
-     */
-    401: unknown;
-    /**
-     * Not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * The current call count is unavailable
-     */
-    503: unknown;
-};
-
-export type GetOrganizationConcurrentCallsApiV1OrganizationsConcurrentCallsGetError = GetOrganizationConcurrentCallsApiV1OrganizationsConcurrentCallsGetErrors[keyof GetOrganizationConcurrentCallsApiV1OrganizationsConcurrentCallsGetErrors];
-
-export type GetOrganizationConcurrentCallsApiV1OrganizationsConcurrentCallsGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: OrganizationConcurrentCallsResponse;
-};
-
-export type GetOrganizationConcurrentCallsApiV1OrganizationsConcurrentCallsGetResponse = GetOrganizationConcurrentCallsApiV1OrganizationsConcurrentCallsGetResponses[keyof GetOrganizationConcurrentCallsApiV1OrganizationsConcurrentCallsGetResponses];
-
-export type GetCurrentPeriodUsageApiV1OrganizationsUsageCurrentPeriodGetData = {
-    body?: never;
-    headers?: {
-        /**
-         * Authorization
-         */
-        authorization?: string | null;
-        /**
-         * X-Api-Key
-         */
-        'X-API-Key'?: string | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/organizations/usage/current-period';
-};
-
-export type GetCurrentPeriodUsageApiV1OrganizationsUsageCurrentPeriodGetErrors = {
-    /**
-     * Not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetCurrentPeriodUsageApiV1OrganizationsUsageCurrentPeriodGetError = GetCurrentPeriodUsageApiV1OrganizationsUsageCurrentPeriodGetErrors[keyof GetCurrentPeriodUsageApiV1OrganizationsUsageCurrentPeriodGetErrors];
-
-export type GetCurrentPeriodUsageApiV1OrganizationsUsageCurrentPeriodGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: CurrentUsageResponse;
-};
-
-export type GetCurrentPeriodUsageApiV1OrganizationsUsageCurrentPeriodGetResponse = GetCurrentPeriodUsageApiV1OrganizationsUsageCurrentPeriodGetResponses[keyof GetCurrentPeriodUsageApiV1OrganizationsUsageCurrentPeriodGetResponses];
-
-export type GetBillingCreditsApiV1OrganizationsBillingCreditsGetData = {
-    body?: never;
-    headers?: {
-        /**
-         * Authorization
-         */
-        authorization?: string | null;
-        /**
-         * X-Api-Key
-         */
-        'X-API-Key'?: string | null;
-    };
-    path?: never;
-    query?: {
-        /**
-         * Page
-         */
-        page?: number;
-        /**
-         * Limit
-         */
-        limit?: number;
-        /**
-         * Entry Type
+         * Date
          *
-         * Entry type; credit includes purchases, grants, and additional credits
+         * Date in YYYY-MM-DD format
          */
-        entry_type?: 'credit' | 'purchase' | 'debit' | 'grant' | 'additional_credit' | null;
-        /**
-         * Start Date
-         *
-         * Inclusive calendar date in timezone
-         */
-        start_date?: string | null;
-        /**
-         * End Date
-         *
-         * Inclusive calendar date in timezone
-         */
-        end_date?: string | null;
+        date: string;
         /**
          * Timezone
          *
-         * IANA timezone for the selected calendar dates
+         * IANA timezone (e.g., 'America/New_York')
          */
-        timezone?: string;
+        timezone: string;
+        /**
+         * Workflow Id
+         *
+         * Optional workflow ID to filter by
+         */
+        workflow_id?: number | null;
     };
-    url: '/api/v1/organizations/billing/credits';
+    url: '/api/v1/organizations/reports/daily';
 };
 
-export type GetBillingCreditsApiV1OrganizationsBillingCreditsGetErrors = {
+export type GetDailyReportApiV1OrganizationsReportsDailyGetErrors = {
     /**
      * Not found
      */
@@ -16436,18 +14983,18 @@ export type GetBillingCreditsApiV1OrganizationsBillingCreditsGetErrors = {
     422: HttpValidationError;
 };
 
-export type GetBillingCreditsApiV1OrganizationsBillingCreditsGetError = GetBillingCreditsApiV1OrganizationsBillingCreditsGetErrors[keyof GetBillingCreditsApiV1OrganizationsBillingCreditsGetErrors];
+export type GetDailyReportApiV1OrganizationsReportsDailyGetError = GetDailyReportApiV1OrganizationsReportsDailyGetErrors[keyof GetDailyReportApiV1OrganizationsReportsDailyGetErrors];
 
-export type GetBillingCreditsApiV1OrganizationsBillingCreditsGetResponses = {
+export type GetDailyReportApiV1OrganizationsReportsDailyGetResponses = {
     /**
      * Successful Response
      */
-    200: MpsBillingCreditsResponse;
+    200: DailyReportResponse;
 };
 
-export type GetBillingCreditsApiV1OrganizationsBillingCreditsGetResponse = GetBillingCreditsApiV1OrganizationsBillingCreditsGetResponses[keyof GetBillingCreditsApiV1OrganizationsBillingCreditsGetResponses];
+export type GetDailyReportApiV1OrganizationsReportsDailyGetResponse = GetDailyReportApiV1OrganizationsReportsDailyGetResponses[keyof GetDailyReportApiV1OrganizationsReportsDailyGetResponses];
 
-export type CreateMpsCreditPurchaseUrlApiV1OrganizationsUsageMpsCreditsPurchaseUrlPostData = {
+export type GetWorkflowOptionsApiV1OrganizationsReportsWorkflowsGetData = {
     body?: never;
     headers?: {
         /**
@@ -16461,10 +15008,10 @@ export type CreateMpsCreditPurchaseUrlApiV1OrganizationsUsageMpsCreditsPurchaseU
     };
     path?: never;
     query?: never;
-    url: '/api/v1/organizations/usage/mps-credits/purchase-url';
+    url: '/api/v1/organizations/reports/workflows';
 };
 
-export type CreateMpsCreditPurchaseUrlApiV1OrganizationsUsageMpsCreditsPurchaseUrlPostErrors = {
+export type GetWorkflowOptionsApiV1OrganizationsReportsWorkflowsGetErrors = {
     /**
      * Not found
      */
@@ -16475,18 +15022,20 @@ export type CreateMpsCreditPurchaseUrlApiV1OrganizationsUsageMpsCreditsPurchaseU
     422: HttpValidationError;
 };
 
-export type CreateMpsCreditPurchaseUrlApiV1OrganizationsUsageMpsCreditsPurchaseUrlPostError = CreateMpsCreditPurchaseUrlApiV1OrganizationsUsageMpsCreditsPurchaseUrlPostErrors[keyof CreateMpsCreditPurchaseUrlApiV1OrganizationsUsageMpsCreditsPurchaseUrlPostErrors];
+export type GetWorkflowOptionsApiV1OrganizationsReportsWorkflowsGetError = GetWorkflowOptionsApiV1OrganizationsReportsWorkflowsGetErrors[keyof GetWorkflowOptionsApiV1OrganizationsReportsWorkflowsGetErrors];
 
-export type CreateMpsCreditPurchaseUrlApiV1OrganizationsUsageMpsCreditsPurchaseUrlPostResponses = {
+export type GetWorkflowOptionsApiV1OrganizationsReportsWorkflowsGetResponses = {
     /**
+     * Response Get Workflow Options Api V1 Organizations Reports Workflows Get
+     *
      * Successful Response
      */
-    200: MpsCreditPurchaseUrlResponse;
+    200: Array<WorkflowOption>;
 };
 
-export type CreateMpsCreditPurchaseUrlApiV1OrganizationsUsageMpsCreditsPurchaseUrlPostResponse = CreateMpsCreditPurchaseUrlApiV1OrganizationsUsageMpsCreditsPurchaseUrlPostResponses[keyof CreateMpsCreditPurchaseUrlApiV1OrganizationsUsageMpsCreditsPurchaseUrlPostResponses];
+export type GetWorkflowOptionsApiV1OrganizationsReportsWorkflowsGetResponse = GetWorkflowOptionsApiV1OrganizationsReportsWorkflowsGetResponses[keyof GetWorkflowOptionsApiV1OrganizationsReportsWorkflowsGetResponses];
 
-export type GetBillingPaymentsApiV1OrganizationsBillingPaymentsGetData = {
+export type GetDailyRunsDetailApiV1OrganizationsReportsDailyRunsGetData = {
     body?: never;
     headers?: {
         /**
@@ -16499,11 +15048,30 @@ export type GetBillingPaymentsApiV1OrganizationsBillingPaymentsGetData = {
         'X-API-Key'?: string | null;
     };
     path?: never;
-    query?: never;
-    url: '/api/v1/organizations/billing/payments';
+    query: {
+        /**
+         * Date
+         *
+         * Date in YYYY-MM-DD format
+         */
+        date: string;
+        /**
+         * Timezone
+         *
+         * IANA timezone (e.g., 'America/New_York')
+         */
+        timezone: string;
+        /**
+         * Workflow Id
+         *
+         * Optional workflow ID to filter by
+         */
+        workflow_id?: number | null;
+    };
+    url: '/api/v1/organizations/reports/daily/runs';
 };
 
-export type GetBillingPaymentsApiV1OrganizationsBillingPaymentsGetErrors = {
+export type GetDailyRunsDetailApiV1OrganizationsReportsDailyRunsGetErrors = {
     /**
      * Not found
      */
@@ -16514,99 +15082,18 @@ export type GetBillingPaymentsApiV1OrganizationsBillingPaymentsGetErrors = {
     422: HttpValidationError;
 };
 
-export type GetBillingPaymentsApiV1OrganizationsBillingPaymentsGetError = GetBillingPaymentsApiV1OrganizationsBillingPaymentsGetErrors[keyof GetBillingPaymentsApiV1OrganizationsBillingPaymentsGetErrors];
+export type GetDailyRunsDetailApiV1OrganizationsReportsDailyRunsGetError = GetDailyRunsDetailApiV1OrganizationsReportsDailyRunsGetErrors[keyof GetDailyRunsDetailApiV1OrganizationsReportsDailyRunsGetErrors];
 
-export type GetBillingPaymentsApiV1OrganizationsBillingPaymentsGetResponses = {
+export type GetDailyRunsDetailApiV1OrganizationsReportsDailyRunsGetResponses = {
     /**
+     * Response Get Daily Runs Detail Api V1 Organizations Reports Daily Runs Get
+     *
      * Successful Response
      */
-    200: BillingPaymentsResponse;
+    200: Array<WorkflowRunDetail>;
 };
 
-export type GetBillingPaymentsApiV1OrganizationsBillingPaymentsGetResponse = GetBillingPaymentsApiV1OrganizationsBillingPaymentsGetResponses[keyof GetBillingPaymentsApiV1OrganizationsBillingPaymentsGetResponses];
-
-export type GetBillingRatesApiV1OrganizationsBillingRatesGetData = {
-    body?: never;
-    headers?: {
-        /**
-         * Authorization
-         */
-        authorization?: string | null;
-        /**
-         * X-Api-Key
-         */
-        'X-API-Key'?: string | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/organizations/billing/rates';
-};
-
-export type GetBillingRatesApiV1OrganizationsBillingRatesGetErrors = {
-    /**
-     * Not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetBillingRatesApiV1OrganizationsBillingRatesGetError = GetBillingRatesApiV1OrganizationsBillingRatesGetErrors[keyof GetBillingRatesApiV1OrganizationsBillingRatesGetErrors];
-
-export type GetBillingRatesApiV1OrganizationsBillingRatesGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: BillingRatesResponse;
-};
-
-export type GetBillingRatesApiV1OrganizationsBillingRatesGetResponse = GetBillingRatesApiV1OrganizationsBillingRatesGetResponses[keyof GetBillingRatesApiV1OrganizationsBillingRatesGetResponses];
-
-export type DownloadBillingInvoiceApiV1OrganizationsBillingInvoicesPaymentOrderIdPdfGetData = {
-    body?: never;
-    headers?: {
-        /**
-         * Authorization
-         */
-        authorization?: string | null;
-        /**
-         * X-Api-Key
-         */
-        'X-API-Key'?: string | null;
-    };
-    path: {
-        /**
-         * Payment Order Id
-         */
-        payment_order_id: number;
-    };
-    query?: never;
-    url: '/api/v1/organizations/billing/invoices/{payment_order_id}/pdf';
-};
-
-export type DownloadBillingInvoiceApiV1OrganizationsBillingInvoicesPaymentOrderIdPdfGetErrors = {
-    /**
-     * Not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type DownloadBillingInvoiceApiV1OrganizationsBillingInvoicesPaymentOrderIdPdfGetError = DownloadBillingInvoiceApiV1OrganizationsBillingInvoicesPaymentOrderIdPdfGetErrors[keyof DownloadBillingInvoiceApiV1OrganizationsBillingInvoicesPaymentOrderIdPdfGetErrors];
-
-export type DownloadBillingInvoiceApiV1OrganizationsBillingInvoicesPaymentOrderIdPdfGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: Blob | File;
-};
-
-export type DownloadBillingInvoiceApiV1OrganizationsBillingInvoicesPaymentOrderIdPdfGetResponse = DownloadBillingInvoiceApiV1OrganizationsBillingInvoicesPaymentOrderIdPdfGetResponses[keyof DownloadBillingInvoiceApiV1OrganizationsBillingInvoicesPaymentOrderIdPdfGetResponses];
+export type GetDailyRunsDetailApiV1OrganizationsReportsDailyRunsGetResponse = GetDailyRunsDetailApiV1OrganizationsReportsDailyRunsGetResponses[keyof GetDailyRunsDetailApiV1OrganizationsReportsDailyRunsGetResponses];
 
 export type GetUsageHistoryApiV1OrganizationsUsageRunsGetData = {
     body?: never;
@@ -16787,211 +15274,6 @@ export type DownloadUsageRunsReportApiV1OrganizationsUsageRunsReportGetResponses
      */
     200: unknown;
 };
-
-export type GetDailyUsageBreakdownApiV1OrganizationsUsageDailyBreakdownGetData = {
-    body?: never;
-    headers?: {
-        /**
-         * Authorization
-         */
-        authorization?: string | null;
-        /**
-         * X-Api-Key
-         */
-        'X-API-Key'?: string | null;
-    };
-    path?: never;
-    query?: {
-        /**
-         * Days
-         *
-         * Number of days to include
-         */
-        days?: number;
-    };
-    url: '/api/v1/organizations/usage/daily-breakdown';
-};
-
-export type GetDailyUsageBreakdownApiV1OrganizationsUsageDailyBreakdownGetErrors = {
-    /**
-     * Not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetDailyUsageBreakdownApiV1OrganizationsUsageDailyBreakdownGetError = GetDailyUsageBreakdownApiV1OrganizationsUsageDailyBreakdownGetErrors[keyof GetDailyUsageBreakdownApiV1OrganizationsUsageDailyBreakdownGetErrors];
-
-export type GetDailyUsageBreakdownApiV1OrganizationsUsageDailyBreakdownGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: DailyUsageBreakdownResponse;
-};
-
-export type GetDailyUsageBreakdownApiV1OrganizationsUsageDailyBreakdownGetResponse = GetDailyUsageBreakdownApiV1OrganizationsUsageDailyBreakdownGetResponses[keyof GetDailyUsageBreakdownApiV1OrganizationsUsageDailyBreakdownGetResponses];
-
-export type GetDailyReportApiV1OrganizationsReportsDailyGetData = {
-    body?: never;
-    headers?: {
-        /**
-         * Authorization
-         */
-        authorization?: string | null;
-        /**
-         * X-Api-Key
-         */
-        'X-API-Key'?: string | null;
-    };
-    path?: never;
-    query: {
-        /**
-         * Date
-         *
-         * Date in YYYY-MM-DD format
-         */
-        date: string;
-        /**
-         * Timezone
-         *
-         * IANA timezone (e.g., 'America/New_York')
-         */
-        timezone: string;
-        /**
-         * Workflow Id
-         *
-         * Optional workflow ID to filter by
-         */
-        workflow_id?: number | null;
-    };
-    url: '/api/v1/organizations/reports/daily';
-};
-
-export type GetDailyReportApiV1OrganizationsReportsDailyGetErrors = {
-    /**
-     * Not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetDailyReportApiV1OrganizationsReportsDailyGetError = GetDailyReportApiV1OrganizationsReportsDailyGetErrors[keyof GetDailyReportApiV1OrganizationsReportsDailyGetErrors];
-
-export type GetDailyReportApiV1OrganizationsReportsDailyGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: DailyReportResponse;
-};
-
-export type GetDailyReportApiV1OrganizationsReportsDailyGetResponse = GetDailyReportApiV1OrganizationsReportsDailyGetResponses[keyof GetDailyReportApiV1OrganizationsReportsDailyGetResponses];
-
-export type GetWorkflowOptionsApiV1OrganizationsReportsWorkflowsGetData = {
-    body?: never;
-    headers?: {
-        /**
-         * Authorization
-         */
-        authorization?: string | null;
-        /**
-         * X-Api-Key
-         */
-        'X-API-Key'?: string | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/organizations/reports/workflows';
-};
-
-export type GetWorkflowOptionsApiV1OrganizationsReportsWorkflowsGetErrors = {
-    /**
-     * Not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetWorkflowOptionsApiV1OrganizationsReportsWorkflowsGetError = GetWorkflowOptionsApiV1OrganizationsReportsWorkflowsGetErrors[keyof GetWorkflowOptionsApiV1OrganizationsReportsWorkflowsGetErrors];
-
-export type GetWorkflowOptionsApiV1OrganizationsReportsWorkflowsGetResponses = {
-    /**
-     * Response Get Workflow Options Api V1 Organizations Reports Workflows Get
-     *
-     * Successful Response
-     */
-    200: Array<WorkflowOption>;
-};
-
-export type GetWorkflowOptionsApiV1OrganizationsReportsWorkflowsGetResponse = GetWorkflowOptionsApiV1OrganizationsReportsWorkflowsGetResponses[keyof GetWorkflowOptionsApiV1OrganizationsReportsWorkflowsGetResponses];
-
-export type GetDailyRunsDetailApiV1OrganizationsReportsDailyRunsGetData = {
-    body?: never;
-    headers?: {
-        /**
-         * Authorization
-         */
-        authorization?: string | null;
-        /**
-         * X-Api-Key
-         */
-        'X-API-Key'?: string | null;
-    };
-    path?: never;
-    query: {
-        /**
-         * Date
-         *
-         * Date in YYYY-MM-DD format
-         */
-        date: string;
-        /**
-         * Timezone
-         *
-         * IANA timezone (e.g., 'America/New_York')
-         */
-        timezone: string;
-        /**
-         * Workflow Id
-         *
-         * Optional workflow ID to filter by
-         */
-        workflow_id?: number | null;
-    };
-    url: '/api/v1/organizations/reports/daily/runs';
-};
-
-export type GetDailyRunsDetailApiV1OrganizationsReportsDailyRunsGetErrors = {
-    /**
-     * Not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetDailyRunsDetailApiV1OrganizationsReportsDailyRunsGetError = GetDailyRunsDetailApiV1OrganizationsReportsDailyRunsGetErrors[keyof GetDailyRunsDetailApiV1OrganizationsReportsDailyRunsGetErrors];
-
-export type GetDailyRunsDetailApiV1OrganizationsReportsDailyRunsGetResponses = {
-    /**
-     * Response Get Daily Runs Detail Api V1 Organizations Reports Daily Runs Get
-     *
-     * Successful Response
-     */
-    200: Array<WorkflowRunDetail>;
-};
-
-export type GetDailyRunsDetailApiV1OrganizationsReportsDailyRunsGetResponse = GetDailyRunsDetailApiV1OrganizationsReportsDailyRunsGetResponses[keyof GetDailyRunsDetailApiV1OrganizationsReportsDailyRunsGetResponses];
 
 export type GetTurnCredentialsApiV1TurnCredentialsGetData = {
     body?: never;
@@ -18458,43 +16740,6 @@ export type UpdateRecordingApiV1WorkflowRecordingsIdPatchResponses = {
 
 export type UpdateRecordingApiV1WorkflowRecordingsIdPatchResponse = UpdateRecordingApiV1WorkflowRecordingsIdPatchResponses[keyof UpdateRecordingApiV1WorkflowRecordingsIdPatchResponses];
 
-export type TranscribeAudioApiV1WorkflowRecordingsTranscribePostData = {
-    body: BodyTranscribeAudioApiV1WorkflowRecordingsTranscribePost;
-    headers?: {
-        /**
-         * Authorization
-         */
-        authorization?: string | null;
-        /**
-         * X-Api-Key
-         */
-        'X-API-Key'?: string | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/workflow-recordings/transcribe';
-};
-
-export type TranscribeAudioApiV1WorkflowRecordingsTranscribePostErrors = {
-    /**
-     * Not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type TranscribeAudioApiV1WorkflowRecordingsTranscribePostError = TranscribeAudioApiV1WorkflowRecordingsTranscribePostErrors[keyof TranscribeAudioApiV1WorkflowRecordingsTranscribePostErrors];
-
-export type TranscribeAudioApiV1WorkflowRecordingsTranscribePostResponses = {
-    /**
-     * Successful Response
-     */
-    200: unknown;
-};
-
 export type ClearTtsCacheApiV1TtsCacheDeleteData = {
     body?: never;
     headers?: {
@@ -19352,6 +17597,45 @@ export type ListMembersApiV1OrganizationsMembersGetResponses = {
 
 export type ListMembersApiV1OrganizationsMembersGetResponse = ListMembersApiV1OrganizationsMembersGetResponses[keyof ListMembersApiV1OrganizationsMembersGetResponses];
 
+export type CreateMemberApiV1OrganizationsMembersPostData = {
+    body: CreateMemberRequest;
+    headers?: {
+        /**
+         * Authorization
+         */
+        authorization?: string | null;
+        /**
+         * X-Api-Key
+         */
+        'X-API-Key'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/organizations/members';
+};
+
+export type CreateMemberApiV1OrganizationsMembersPostErrors = {
+    /**
+     * Not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreateMemberApiV1OrganizationsMembersPostError = CreateMemberApiV1OrganizationsMembersPostErrors[keyof CreateMemberApiV1OrganizationsMembersPostErrors];
+
+export type CreateMemberApiV1OrganizationsMembersPostResponses = {
+    /**
+     * Successful Response
+     */
+    201: CreatedMemberResponse;
+};
+
+export type CreateMemberApiV1OrganizationsMembersPostResponse = CreateMemberApiV1OrganizationsMembersPostResponses[keyof CreateMemberApiV1OrganizationsMembersPostResponses];
+
 export type RemoveMemberApiV1OrganizationsMembersUserIdDeleteData = {
     body?: never;
     headers?: {
@@ -19395,6 +17679,94 @@ export type RemoveMemberApiV1OrganizationsMembersUserIdDeleteResponses = {
 };
 
 export type RemoveMemberApiV1OrganizationsMembersUserIdDeleteResponse = RemoveMemberApiV1OrganizationsMembersUserIdDeleteResponses[keyof RemoveMemberApiV1OrganizationsMembersUserIdDeleteResponses];
+
+export type ChangeMemberRoleApiV1OrganizationsMembersUserIdPatchData = {
+    body: UpdateMemberRoleRequest;
+    headers?: {
+        /**
+         * Authorization
+         */
+        authorization?: string | null;
+        /**
+         * X-Api-Key
+         */
+        'X-API-Key'?: string | null;
+    };
+    path: {
+        /**
+         * User Id
+         */
+        user_id: number;
+    };
+    query?: never;
+    url: '/api/v1/organizations/members/{user_id}';
+};
+
+export type ChangeMemberRoleApiV1OrganizationsMembersUserIdPatchErrors = {
+    /**
+     * Not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ChangeMemberRoleApiV1OrganizationsMembersUserIdPatchError = ChangeMemberRoleApiV1OrganizationsMembersUserIdPatchErrors[keyof ChangeMemberRoleApiV1OrganizationsMembersUserIdPatchErrors];
+
+export type ChangeMemberRoleApiV1OrganizationsMembersUserIdPatchResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type ChangeMemberRoleApiV1OrganizationsMembersUserIdPatchResponse = ChangeMemberRoleApiV1OrganizationsMembersUserIdPatchResponses[keyof ChangeMemberRoleApiV1OrganizationsMembersUserIdPatchResponses];
+
+export type ResetMemberPasswordApiV1OrganizationsMembersUserIdPasswordPutData = {
+    body: ResetMemberPasswordRequest;
+    headers?: {
+        /**
+         * Authorization
+         */
+        authorization?: string | null;
+        /**
+         * X-Api-Key
+         */
+        'X-API-Key'?: string | null;
+    };
+    path: {
+        /**
+         * User Id
+         */
+        user_id: number;
+    };
+    query?: never;
+    url: '/api/v1/organizations/members/{user_id}/password';
+};
+
+export type ResetMemberPasswordApiV1OrganizationsMembersUserIdPasswordPutErrors = {
+    /**
+     * Not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ResetMemberPasswordApiV1OrganizationsMembersUserIdPasswordPutError = ResetMemberPasswordApiV1OrganizationsMembersUserIdPasswordPutErrors[keyof ResetMemberPasswordApiV1OrganizationsMembersUserIdPasswordPutErrors];
+
+export type ResetMemberPasswordApiV1OrganizationsMembersUserIdPasswordPutResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type ResetMemberPasswordApiV1OrganizationsMembersUserIdPasswordPutResponse = ResetMemberPasswordApiV1OrganizationsMembersUserIdPasswordPutResponses[keyof ResetMemberPasswordApiV1OrganizationsMembersUserIdPasswordPutResponses];
 
 export type LeaveWorkspaceApiV1OrganizationsLeavePostData = {
     body?: never;

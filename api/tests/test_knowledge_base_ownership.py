@@ -5,7 +5,7 @@ All files and rows are synthetic. No external storage or embedding API is used.
 
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from fastapi import HTTPException
@@ -217,10 +217,10 @@ async def test_upload_and_processing_bind_the_same_file(monkeypatch, db_session)
     fs.adownload_file = AsyncMock(side_effect=download)
     monkeypatch.setattr(worker, "db_client", db_session)
     monkeypatch.setattr(worker, "storage_fs", fs)
+    # Conversion itself is covered by test_document_processing; this test is
+    # about which file the job is allowed to read.
     monkeypatch.setattr(
-        worker.mps_service_key_client,
-        "process_document",
-        AsyncMock(return_value={"full_text": "text"}),
+        worker, "process_document", Mock(return_value={"full_text": "text"})
     )
     args = job.await_args.kwargs
     await worker.process_knowledge_base_document(

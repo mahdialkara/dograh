@@ -24,7 +24,6 @@ from api.schemas.embed_chat import (
 )
 from api.services.workflow.embed_chat_limiter import allow_embed_chat_message
 from api.services.workflow.embed_session_service import (
-    authorize_embed_workflow_run_start,
     resolve_embed_session,
 )
 from api.services.workflow.text_chat_session_service import (
@@ -61,10 +60,6 @@ class EmbedChatCompletedError(Exception):
 
 class EmbedChatRateLimitExceededError(Exception):
     """Raised when an embed chat exceeds its per-session message rate."""
-
-
-class EmbedChatQuotaExceededError(Exception):
-    """Raised when an embed chat is not authorized to perform billable work."""
 
 
 async def load_embed_text_chat_session(
@@ -121,12 +116,6 @@ async def process_embed_text_chat_message(
         raise EmbedChatRateLimitExceededError(
             "Too many messages. Please try again shortly"
         )
-
-    quota_result = await authorize_embed_workflow_run_start(
-        embed_token=embed_token, workflow_run_id=workflow_run.id
-    )
-    if not quota_result.has_quota:
-        raise EmbedChatQuotaExceededError("The agent is unavailable right now")
 
     try:
         return await append_embed_text_chat_message(

@@ -264,36 +264,6 @@ async def _named(organization_id, uuid):
     return row
 
 
-def dograh_model_configuration_spec(connection_uuid) -> dict:
-    """A pipeline specification running every role on one Dograh connection.
-
-    Settings are left empty so each role takes the registry defaults.
-    """
-    selection = {"provider_connection_uuid": str(connection_uuid), "settings": {}}
-    return {
-        "version": 3,
-        "mode": "pipeline",
-        **{role: dict(selection) for role in ("llm", "stt", "tts", "embeddings")},
-    }
-
-
-def dograh_key_connection_uuids(configuration: dict) -> list[str]:
-    """The connections a configuration's Dograh key is read from, in order.
-
-    Mirrors ``get_dograh_service_api_key``: the first active role served by a
-    Dograh connection supplies the key Dograh's features run on.
-    """
-    active = _active_roles(configuration.get("mode"))
-    uuids = []
-    for role in ("llm", "tts", "stt", "embeddings"):
-        selection = configuration.get(role)
-        if role in active and isinstance(selection, dict):
-            uuid = selection.get("provider_connection_uuid")
-            if uuid:
-                uuids.append(str(uuid))
-    return uuids
-
-
 async def get_default_model_configuration(organization_id):
     row = await db_client.get_configuration(organization_id, DEFAULT_KEY)
     if row is None or not row.value:
@@ -307,7 +277,6 @@ async def resolve_model_configuration(
     api_override=None,
     pre_call_override=None,
     *,
-    preferred_dograh_key=None,
     default_row=None,
 ):
     default = default_row or await get_default_model_configuration(organization_id)
@@ -366,7 +335,6 @@ async def resolve_model_configuration(
         config,
         provenance,
         connections,
-        preferred_dograh_key=preferred_dograh_key,
     )
 
 
@@ -428,8 +396,6 @@ async def resolve_pre_call_model_configuration(
     during ringing cannot change an already running recognition/realtime service
     or make a settings-only hook resample the run's credential pools.
     """
-    from api.services.managed_model_services import get_dograh_service_api_key
-
     config = {"version": 3, "mode": snapshot["mode"]}
     connections = {}
     pins = {}
@@ -481,21 +447,12 @@ async def resolve_pre_call_model_configuration(
     await _apply_model_patch(
         config, override.model_dump(mode="json", exclude_unset=True), get_connection
     )
-    authorized_key = get_dograh_service_api_key(effective)
     resolved = await _resolve_spec(
         organization_id,
         config,
         [*deepcopy(snapshot.get("provenance", [])), {"source": "pre_call"}],
         connections,
-        preferred_dograh_key=authorized_key,
     )
-    if (
-        authorized_key is None
-        and get_dograh_service_api_key(resolved.effective) is not None
-    ):
-        raise _invalid(
-            "Pre-call overrides cannot introduce an unauthorized Dograh service key"
-        )
     selections = list(resolved.snapshot["services"].values())
     selections.extend(
         rule["target"]
@@ -508,14 +465,7 @@ async def resolve_pre_call_model_configuration(
     return resolved
 
 
-async def _resolve_spec(
-    organization_id,
-    configuration,
-    provenance,
-    connections,
-    *,
-    preferred_dograh_key=None,
-):
+async def _resolve_spec(organization_id, configuration, provenance, connections):
     try:
         spec = (
             configuration
@@ -539,17 +489,6 @@ async def _resolve_spec(
         if uuid not in connections:
             connections[uuid] = await _connection(organization_id, uuid)
         row = connections[uuid]
-        if (
-            key == "llm"
-            and spec.llm_fallback
-            and spec.llm_fallback.rules
-            and row.provider == "dograh"
-        ):
-            raise _invalid("LLM fallbacks are unavailable in Dograh mode")
-        if key.startswith("fallback_") and row.provider == "dograh":
-            raise _invalid(
-                "Dograh manages its own fallbacks and cannot be a fallback target"
-            )
         schema = _schema(role, row.provider)
         allowed = (
             schema.model_fields.keys()
@@ -560,7 +499,7 @@ async def _resolve_spec(
         if set(selection.settings) - allowed:
             raise _invalid(f"Unknown or non-overridable {role} setting")
         # Validate all saved references and settings, but only active services
-        # participate in key selection, billing and snapshot execution.
+        # participate in key selection and snapshot execution.
         service = _build_service(
             role,
             row.provider,
@@ -576,22 +515,6 @@ async def _resolve_spec(
         primary_row, primary = services["llm"]
         if row.uuid == primary_row.uuid and target.model_dump() == primary.model_dump():
             raise _invalid("Fallback target must differ from the primary LLM")
-    dograh_keys = []
-    for row, service in services.values():
-        if row.provider == "dograh":
-            dograh_keys.append(set(service.get_all_api_keys()))
-    common = set.intersection(*dograh_keys) if dograh_keys else set()
-    if dograh_keys and not common:
-        raise _invalid("All Dograh services in one run must share a service key")
-    if (
-        dograh_keys
-        and preferred_dograh_key is not None
-        and preferred_dograh_key not in common
-    ):
-        raise _invalid(
-            "Selected Dograh connections must support the run's authorized service key"
-        )
-    dograh_key = (preferred_dograh_key or choice(sorted(common))) if common else None
     selected = {}
     snapshot_services = {}
     effective_services = {}
@@ -602,11 +525,7 @@ async def _resolve_spec(
         index = None
         if keys:
             if row.uuid not in selected:
-                selected[row.uuid] = (
-                    keys.index(dograh_key)
-                    if row.provider == "dograh"
-                    else choice(range(len(keys)))
-                )
+                selected[row.uuid] = choice(range(len(keys)))
             index = selected[row.uuid]
             credentials["api_key"] = keys[index]
         provider, _, connection_settings, settings = split_service_configuration(
@@ -641,7 +560,6 @@ async def _resolve_spec(
         **effective_services,
         llm_fallback=effective_fallback,
         is_realtime=spec.mode == "realtime",
-        managed_service_version=2 if dograh_keys else None,
     )
     snapshot = {
         "version": 3,
@@ -649,7 +567,6 @@ async def _resolve_spec(
         "services": snapshot_services,
         "llm_fallback": snapshot_fallback,
         "provenance": provenance,
-        "managed_service_version": effective.managed_service_version,
     }
     return ResolvedModelConfiguration(
         effective=effective, snapshot=snapshot, provenance=provenance
@@ -765,7 +682,6 @@ async def hydrate_model_configuration_snapshot(organization_id, snapshot):
         **services,
         llm_fallback=fallback,
         is_realtime=snapshot["mode"] == "realtime",
-        managed_service_version=snapshot.get("managed_service_version"),
     )
 
 

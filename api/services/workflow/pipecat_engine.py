@@ -65,7 +65,6 @@ from functools import partial
 
 from loguru import logger
 
-from api.services.managed_model_services import MPS_CORRELATION_ID_CONTEXT_KEY
 from api.services.workflow import pipecat_engine_callbacks as engine_callbacks
 from api.services.workflow.answer_handling import ANSWER_TERMINAL_REASONS, handle_answer
 from api.services.workflow.conversation_history import (
@@ -614,20 +613,13 @@ class PipecatEngine:
         # different embedding connection, and active_agent may change before a
         # previously registered callback completes.
         if agent.user_config is not None:
-            from api.services.configuration.ai_model_configuration import (
-                apply_managed_embeddings_base_url,
-            )
-
             embeddings = agent.user_config.embeddings
             provider = getattr(embeddings, "provider", None)
             embedding_settings = {
                 "embeddings_api_key": getattr(embeddings, "api_key", None),
                 "embeddings_model": getattr(embeddings, "model", None),
                 "embeddings_provider": provider,
-                "embeddings_base_url": apply_managed_embeddings_base_url(
-                    provider=provider,
-                    base_url=getattr(embeddings, "base_url", None),
-                ),
+                "embeddings_base_url": getattr(embeddings, "base_url", None),
                 "embeddings_endpoint": getattr(embeddings, "endpoint", None),
                 "embeddings_api_version": getattr(embeddings, "api_version", None),
             }
@@ -660,9 +652,6 @@ class PipecatEngine:
                     document_uuids=document_uuids,
                     limit=3,  # Return top 3 most relevant chunks
                     **embedding_settings,
-                    correlation_id=self._call_context_vars.get(
-                        MPS_CORRELATION_ID_CONTEXT_KEY
-                    ),
                     tracing_context=self._get_otel_context(),
                 )
 

@@ -1,8 +1,8 @@
 """ARQ background task for processing knowledge base documents.
 
-Document conversion and chunking live in the Model Proxy Service (MPS);
-this task downloads the file from S3, calls MPS, then handles the embedding
-and DB writes locally.
+The document is converted to text and chunked on this server
+(``services.document_processing``), then embedded with the organization's own
+embedding model and stored. Nothing leaves the installation.
 """
 
 import os
@@ -13,9 +13,9 @@ from loguru import logger
 
 from api.db import db_client
 from api.db.models import KnowledgeBaseChunkModel
+from api.services.document_processing import process_document
 from api.services.gen_ai import build_embedding_service
 from api.services.knowledge_base_limits import MAX_FILE_SIZE_BYTES
-from api.services.mps_service_key_client import mps_service_key_client
 from api.services.storage import storage_fs
 from api.utils.document_keys import document_upload_id
 
@@ -27,7 +27,7 @@ async def _embed_texts_in_batches(
     texts: list[str],
     batch_size: int = EMBEDDING_BATCH_SIZE,
 ) -> list[list[float]]:
-    """Generate embeddings in bounded batches for provider/MPS stability."""
+    """Generate embeddings in bounded batches so large documents do not overload the provider."""
     embeddings: list[list[float]] = []
     for start in range(0, len(texts), batch_size):
         batch = texts[start : start + batch_size]
@@ -47,14 +47,14 @@ async def process_knowledge_base_document(
     max_tokens: int = 128,
     retrieval_mode: str = "chunked",
 ):
-    """Process a knowledge base document via MPS: download, call MPS, embed, store.
+    """Process a knowledge base document locally: download, convert, chunk, embed, store.
 
     Args:
         ctx: ARQ context
         document_id: Database ID of the document
         s3_key: S3 key where the file is stored
         organization_id: Organization ID
-        created_by_provider_id: Uploading user's provider ID (for OSS-mode auth to MPS)
+        created_by_provider_id: Kept for the job's enqueue signature; processing no longer needs it
         max_tokens: Maximum number of tokens per chunk (default: 128)
         retrieval_mode: "chunked" for vector search or "full_document" for full text
     """
@@ -180,7 +180,6 @@ async def process_knowledge_base_document(
         embeddings_api_version = None
         if retrieval_mode == "chunked":
             from api.services.configuration.ai_model_configuration import (
-                apply_managed_embeddings_base_url,
                 get_resolved_ai_model_configuration,
             )
 
@@ -194,9 +193,8 @@ async def process_knowledge_base_document(
                 )
                 embeddings_api_key = effective_config.embeddings.api_key
                 embeddings_model = effective_config.embeddings.model
-                embeddings_base_url = apply_managed_embeddings_base_url(
-                    provider=embeddings_provider,
-                    base_url=getattr(effective_config.embeddings, "base_url", None),
+                embeddings_base_url = getattr(
+                    effective_config.embeddings, "base_url", None
                 )
                 embeddings_endpoint = getattr(
                     effective_config.embeddings, "endpoint", None
@@ -209,21 +207,19 @@ async def process_knowledge_base_document(
                     f"model={embeddings_model}"
                 )
 
-        logger.info(f"Delegating document processing to MPS (mode={retrieval_mode})")
-        mps_response = await mps_service_key_client.process_document(
-            file_path=temp_file_path,
+        logger.info(f"Converting and chunking document locally (mode={retrieval_mode})")
+        processed = process_document(
+            temp_file_path,
             filename=filename,
             content_type=mime_type or "application/octet-stream",
             retrieval_mode=retrieval_mode,
             max_tokens=max_tokens,
-            organization_id=document.organization_id,
-            created_by=created_by_provider_id,
         )
 
-        docling_metadata = mps_response.get("docling_metadata", {})
+        docling_metadata = processed.get("docling_metadata", {})
 
         if retrieval_mode == "full_document":
-            full_text = mps_response.get("full_text") or ""
+            full_text = processed.get("full_text") or ""
             await db_client.update_document_full_text(
                 document_id, full_text, organization_id=organization_id
             )
@@ -254,8 +250,6 @@ async def process_knowledge_base_document(
             )
             return
 
-        # Ingestion runs outside any workflow run, so resolve the MPS correlation
-        # id here.
         embedding_service = await build_embedding_service(
             db_client=db_client,
             provider=embeddings_provider,
@@ -264,17 +258,16 @@ async def process_knowledge_base_document(
             base_url=embeddings_base_url,
             endpoint=embeddings_endpoint,
             api_version=embeddings_api_version,
-            resolve_correlation=True,
         )
 
         async with aclosing(embedding_service):
-            mps_chunks = mps_response.get("chunks", [])
-            if not mps_chunks:
-                logger.warning(f"Document {document_id}: MPS returned zero chunks")
+            processed_chunks = processed.get("chunks", [])
+            if not processed_chunks:
+                logger.warning(f"Document {document_id}: produced zero chunks")
 
             chunk_records = []
             chunk_texts = []
-            for chunk in mps_chunks:
+            for chunk in processed_chunks:
                 contextualized = chunk.get("contextualized_text") or chunk["chunk_text"]
                 chunk_records.append(
                     KnowledgeBaseChunkModel(

@@ -9,7 +9,6 @@ from fastapi import HTTPException
 from loguru import logger
 
 from api.services.telephony.registry import (
-    ManagedProvisioning,
     ProviderSpec,
     ProviderUIField,
     ProviderUIMetadata,
@@ -21,12 +20,10 @@ from api.utils.common import get_backend_endpoints
 from .application_keys import fetch_application_keys
 from .config import (
     CLOUDONIX_API_BASE_URL,
-    MANAGED_CONFIGURATION_NAME,
     CloudonixConfigurationRequest,
     CloudonixTrunkSettings,
 )
 from .provider import CloudonixProvider
-from .provisioning import fetch_managed_cloudonix_credentials
 from .regions import CLOUDONIX_REGION_NAMES, get_cloudonix_region
 from .setup import resolve_setup_checklist
 from .transport import create_transport
@@ -124,9 +121,7 @@ async def _ensure_application_name(credentials: dict[str, Any]) -> dict[str, Any
 
     The application is created with our inbound dispatcher URL pre-set — the
     same URL ``configure_inbound`` would PATCH later — so inbound calls work
-    immediately for any DNID bound to this application. MPS-managed configs
-    use a deterministic name so a retry after a partial failure discovers the
-    existing application instead of creating another one.
+    immediately for any DNID bound to this application.
     """
     if credentials.get("application_name"):
         return credentials
@@ -139,12 +134,7 @@ async def _ensure_application_name(credentials: dict[str, Any]) -> dict[str, Any
     backend_endpoint, _ = await get_backend_endpoints()
     inbound_url = f"{backend_endpoint}/api/v1/telephony/inbound/run"
 
-    provisioning_id = credentials.get("provisioning_id")
-    if isinstance(provisioning_id, str) and provisioning_id.strip():
-        stable_id = "".join(ch for ch in provisioning_id.lower() if ch.isalnum())
-        name = f"dograh-{stable_id[:24]}"
-    else:
-        name = f"dograh-{uuid.uuid4().hex[:12]}"
+    name = f"dograh-{uuid.uuid4().hex[:12]}"
 
     encoded_domain_id = quote(str(domain_id), safe="")
     endpoint = (
@@ -160,38 +150,6 @@ async def _ensure_application_name(credentials: dict[str, Any]) -> dict[str, Any
     try:
         async with aiohttp.ClientSession() as session:
             data: dict[str, Any] | None = None
-
-            # Only managed applications have a deterministic name worth
-            # recovering. Manual blank-name saves retain the existing create
-            # behavior and receive a fresh random name.
-            if provisioning_id:
-                async with session.get(endpoint, headers=headers) as response:
-                    await response.text()
-                    if response.status == 200:
-                        listed = await response.json()
-                        applications = (
-                            listed
-                            if isinstance(listed, list)
-                            else listed.get("applications", [])
-                            if isinstance(listed, dict)
-                            else []
-                        )
-                        data = next(
-                            (
-                                app
-                                for app in applications
-                                if isinstance(app, dict) and app.get("name") == name
-                            ),
-                            None,
-                        )
-                    elif response.status != 404:
-                        raise HTTPException(
-                            status_code=response.status,
-                            detail=(
-                                "Failed to list Cloudonix Voice Applications: "
-                                f"HTTP {response.status}"
-                            ),
-                        )
 
             if data is None:
                 async with session.post(
@@ -795,14 +753,12 @@ SPEC = ProviderSpec(
     account_id_credential_field="domain_id",
     # Application keys read from Cloudonix are stored back on the row.
     needs_configuration_identity=True,
+    # Fields this server writes back on the row after talking to Cloudonix.
     server_managed_credential_fields=(
         "domain_uuid",
         "application_id",
         "application_uuid",
         "application_keys",
-        "managed_by",
-        "managed_owner_id",
-        "provisioning_id",
     ),
     account_scoped_server_managed_credential_fields=(
         "domain_uuid",
@@ -816,11 +772,6 @@ SPEC = ProviderSpec(
     trunk_settings_cls=CloudonixTrunkSettings,
     apply_trunk_on_save=_apply_trunk_on_save,
     remove_trunk_on_delete=_remove_trunk_on_delete,
-    # Every organization gets a Cloudonix domain of its own, on OSS and hosted.
-    managed_provisioning=ManagedProvisioning(
-        configuration_name=MANAGED_CONFIGURATION_NAME,
-        fetch_credentials=fetch_managed_cloudonix_credentials,
-    ),
 )
 
 

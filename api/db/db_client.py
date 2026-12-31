@@ -11,12 +11,12 @@ from api.db.membership_client import MembershipClient
 from api.db.model_connection_client import ModelConnectionClient
 from api.db.organization_client import OrganizationClient
 from api.db.organization_configuration_client import OrganizationConfigurationClient
-from api.db.organization_usage_client import OrganizationUsageClient
 from api.db.reports_client import ReportsClient
 from api.db.telephony_configuration_client import TelephonyConfigurationClient
 from api.db.telephony_phone_number_client import TelephonyPhoneNumberClient
 from api.db.telephony_trunk_client import TelephonyTrunkClient
 from api.db.tool_client import ToolClient
+from api.db.usage_history_client import UsageHistoryClient
 from api.db.user_client import UserClient
 from api.db.webhook_credential_client import WebhookCredentialClient
 from api.db.webhook_delivery_client import WebhookDeliveryClient
@@ -42,7 +42,6 @@ class DBClient(
     OrganizationClient,
     MembershipClient,
     OrganizationConfigurationClient,
-    OrganizationUsageClient,
     IntegrationClient,
     WorkflowTemplateClient,
     CampaignClient,
@@ -53,6 +52,7 @@ class DBClient(
     WebhookCredentialClient,
     WebhookDeliveryClient,
     ToolClient,
+    UsageHistoryClient,
     KnowledgeBaseClient,
     WorkflowRecordingClient,
     TelephonyConfigurationClient,
@@ -70,13 +70,13 @@ class DBClient(
     - UserClient: handles user and user configuration operations
     - OrganizationClient: handles organization operations
     - OrganizationConfigurationClient: handles organization configuration operations
-    - OrganizationUsageClient: handles organization usage reporting aggregates
-    - IntegrationClient: handles integration operations
+       - IntegrationClient: handles integration operations
     - WorkflowTemplateClient: handles workflow template operations
     - CampaignClient: handles campaign operations
     - ReportsClient: handles reports and analytics operations
     - APIKeyClient: handles API key operations
     - EmbedTokenClient: handles embed token and session operations
+    - UsageHistoryClient: the run history behind Agent Runs and its CSV export
     - AgentTriggerClient: handles agent trigger operations for API-based call triggering
     - WebhookCredentialClient: handles webhook credential operations
     - WebhookDeliveryClient: handles durable outbound webhook delivery records

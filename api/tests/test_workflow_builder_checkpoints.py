@@ -504,6 +504,20 @@ async def test_invalidated_connection_cannot_reconnect_without_conversation_lock
         await saver.connection.invalidate()
         with pytest.raises(RuntimeError, match="connection lost"):
             await saver.aget_tuple(config())
+    # PostgreSQL releases a dead session's advisory lock asynchronously; the
+    # lock itself is gone, so only the backend's teardown has to finish.
+    async with checkpoint_client.engine.connect() as connection:
+        for _ in range(500):
+            if not await connection.scalar(
+                text(
+                    "SELECT count(*) FROM pg_locks JOIN pg_stat_activity USING (pid)"
+                    " WHERE locktype = 'advisory' AND datname = current_database()"
+                )
+            ):
+                break
+            await asyncio.sleep(0.01)
+        else:
+            pytest.fail("advisory lock outlived the invalidated connection")
     async with checkpoint_client.builder_checkpointer(thread) as saver:
         assert await saver.aget_tuple(config()) is None
 

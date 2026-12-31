@@ -31,11 +31,6 @@ def stub_completion_steps(monkeypatch):
     monkeypatch.setattr(
         workflow_completion, "run_integrations_post_workflow_run", AsyncMock()
     )
-    monkeypatch.setattr(
-        workflow_completion,
-        "report_completed_workflow_run_platform_usage",
-        AsyncMock(),
-    )
     return write_back
 
 

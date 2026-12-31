@@ -262,7 +262,7 @@ def worker(monkeypatch):
     run = SimpleNamespace(
         definition_id=10,
         workflow_id=8,
-        initial_context={"mps_correlation_id": "existing"},
+        initial_context={},
         extra={
             "workflow_completion": {
                 "status": "pending",
@@ -333,7 +333,6 @@ async def test_worker_uses_child_model_and_is_idempotent(worker, variable):
         7, {"visit": "child"}
     )
     service.get_effective_ai_model_configuration_for_run.assert_not_awaited()
-    assert service.create_llm_service.call_args.kwargs["correlation_id"] == "existing"
     llm.cleanup.assert_awaited_once()
     await service.run_final_extraction(1, 7, "lease")
     assert llm.run_inference.await_count == 1
@@ -527,15 +526,10 @@ async def test_completion_continues_after_extraction_failure(worker, monkeypatch
         lambda *_: step("integrations"),
     )
     monkeypatch.setattr(
-        workflow_completion,
-        "report_completed_workflow_run_platform_usage",
-        lambda *_: step("billing"),
-    )
-    monkeypatch.setattr(
         workflow_completion, "sync_external_pbx_call_record", lambda *_: step("pbx")
     )
     await workflow_completion.process_workflow_completion(None, 1)
-    assert order == ["billing", "integrations", "pbx"]
+    assert order == ["integrations", "pbx"]
 
 
 @pytest.mark.asyncio
@@ -554,18 +548,14 @@ async def test_recovered_job_skips_finished_extraction_and_integrations(
         "checkpoint_workflow_completion",
         AsyncMock(return_value=True),
     )
-    integrations, billing, pbx = AsyncMock(), AsyncMock(), AsyncMock()
+    integrations, pbx = AsyncMock(), AsyncMock()
     monkeypatch.setattr(
         workflow_completion, "run_integrations_post_workflow_run", integrations
-    )
-    monkeypatch.setattr(
-        workflow_completion, "report_completed_workflow_run_platform_usage", billing
     )
     monkeypatch.setattr(workflow_completion, "sync_external_pbx_call_record", pbx)
     await workflow_completion.process_workflow_completion(None, 1)
     llm.run_inference.assert_not_awaited()
     integrations.assert_not_awaited()
-    billing.assert_awaited_once()
     pbx.assert_awaited_once()
 
 
@@ -588,7 +578,7 @@ async def test_standalone_client_can_be_created_and_closed_off_pipeline():
     config = EffectiveAIModelConfiguration.model_validate(USER_CONFIGURATION)
     # Client construction and cleanup must work without a running pipeline;
     # no inference request is made with the dummy provider credentials.
-    llm = await service._create_llm(config, None)
+    llm = await service._create_llm(config)
     assert not llm._client.is_closed()
     await service._close_llm(llm)
     assert llm._client.is_closed()

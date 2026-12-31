@@ -11,7 +11,6 @@ from fastmcp import Client
 from httpx import ASGITransport, AsyncClient, ConnectError
 
 from api.errors.failure import ErrorSource, classify_exception
-from api.errors.mps import MPS_UNAVAILABLE_PUBLIC_MESSAGE
 from api.mcp_server.auth import builder_mcp_operation, builder_mcp_user
 from api.mcp_server.server import mcp
 from api.mcp_server.ts_bridge import TsBridgeError
@@ -505,7 +504,7 @@ async def test_save_revalidates_and_uses_stable_org_scoped_retry_key(
 
 
 @pytest.mark.asyncio
-async def test_stream_preserves_mps_error_code_status_and_trace(
+async def test_stream_preserves_error_code_status_and_trace(
     monkeypatch, captured_traces
 ):
     from api.routes.workflow_builder import router
@@ -520,7 +519,7 @@ async def test_stream_preserves_mps_error_code_status_and_trace(
     failure = classify_exception(
         ConnectError("private upstream details"),
         source=ErrorSource.LLM,
-        provider="dograh",
+        provider="openai",
     )
     monkeypatch.setattr(
         builder, "builder_step", AsyncMock(side_effect=BuilderModelError(failure))
@@ -537,9 +536,9 @@ async def test_stream_preserves_mps_error_code_status_and_trace(
     events = sse_events(response)
     assert {key: value for key, value in events[-1].items() if key != "seq"} == {
         "type": "error",
-        "message": MPS_UNAVAILABLE_PUBLIC_MESSAGE,
+        "message": "Your model provider is unavailable. Try again later.",
         "status_code": 503,
-        "error_code": "dograh-connection",
+        "error_code": "openai-connection",
         "retryable": True,
         "upstream_status_code": None,
     }
@@ -549,7 +548,7 @@ async def test_stream_preserves_mps_error_code_status_and_trace(
         for span in captured_traces.get_finished_spans()
         if span.name == "workflow_builder.turn"
     )
-    assert root.attributes["builder.error_code"] == "dograh-connection"
+    assert root.attributes["builder.error_code"] == "openai-connection"
     assert root.attributes["builder.status_code"] == 503
     assert root.attributes["builder.retryable"] is True
 
@@ -793,11 +792,11 @@ async def test_local_builder_routes_inference_and_builds_a_real_preview(
 
     from api.routes.workflow_builder import router
     from api.schemas.ai_model_configuration import EffectiveAIModelConfiguration
-    from api.services import mps_service_key_client as mps_client_module
     from api.services.auth.depends import get_user
     from api.services.configuration import model_connections
-    from api.services.configuration.registry import DograhLLMService
+    from api.services.configuration.registry import OpenAILLMService
     from api.services.voice_prompting_guide import render_guide
+    from api.services.workflow.builder_runtime import model as builder_model
     from api.services.workflow.builder_runtime import service as runtime
     from api.services.workflow.builder_runtime.agent import builder_instructions
     from api.tests.test_workflow_builder_specialists import BUILD
@@ -812,7 +811,7 @@ async def test_local_builder_routes_inference_and_builds_a_real_preview(
     config = AsyncMock(
         return_value=SimpleNamespace(
             effective=EffectiveAIModelConfiguration(
-                llm=DograhLLMService(api_key="org-service-key")
+                llm=OpenAILLMService(api_key="org-api-key")
             ),
         )
     )
@@ -852,40 +851,24 @@ async def test_local_builder_routes_inference_and_builds_a_real_preview(
     # conversation from the first call.
     system = builder_instructions(await deployed_specs(), "builder")
     calls = []
-    trace_headers = []
 
     def complete(request):
-        assert request.headers["Authorization"] == "Bearer org-service-key"
-        assert request.url.path == "/api/v1/agent-builder/chat/completions"
-        assert "X-Dograh-Usage-Context" not in request.headers
+        # The builder calls the organisation's own provider with its own key,
+        # sending a plain Chat Completions request and nothing about billing.
+        assert request.headers["Authorization"] == "Bearer org-api-key"
+        assert request.url.path == "/v1/chat/completions"
         body = json.loads(request.content)
-        assert body["metadata"]["usage_context"] == "workflow_builder"
-        assert "correlation_id" not in body["metadata"]
-        assert "mps_billing_version" not in body["metadata"]
-        assert "org-service-key" not in str(body)
-        # One system prompt and one tool list from planning to building. The
-        # prompt is marked so the provider can cache it for the calls that follow.
+        assert body["model"] == "gpt-4.1"
+        assert "metadata" not in body
+        assert "org-api-key" not in str(body)
+        # One system prompt and one tool list from planning to building.
         assert [
             message["content"]
             for message in body["messages"]
             if message["role"] == "system"
-        ] == [
-            [
-                {
-                    "type": "text",
-                    "text": system,
-                    "cache_control": {"type": "ephemeral"},
-                }
-            ]
-        ]
+        ] == [system]
         # The builder's own tools, with no toolkit loaded.
         assert {tool["function"]["name"] for tool in body["tools"]} == BUILD
-        trace_headers.append(request.headers["traceparent"])
-        assert (
-            body["metadata"]["builder_session_id"]
-            == f"workflow-builder:27:3:{session_id}"
-        )
-        assert body["metadata"]["builder_turn_id"]
         calls.append(body)
         name, arguments = replies.pop(0)
         message = {"role": "assistant", "content": arguments if name is None else None}
@@ -907,7 +890,7 @@ async def test_local_builder_routes_inference_and_builds_a_real_preview(
     browser = AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
     actual_client = httpx.AsyncClient
     monkeypatch.setattr(
-        mps_client_module.httpx,
+        builder_model.httpx,
         "AsyncClient",
         lambda **kwargs: actual_client(
             transport=httpx.MockTransport(complete), **kwargs
@@ -960,8 +943,8 @@ async def test_local_builder_routes_inference_and_builds_a_real_preview(
         )
         restored = await browser.get(f"/workflow/builder/{session_id}")
         assert restored.json()["proposal"] == final["proposal"]
-        assert "org-service-key" not in restored.text
-        assert "org-service-key" not in str(
+        assert "org-api-key" not in restored.text
+        assert "org-api-key" not in str(
             await saver.aget_tuple(
                 {"configurable": {"thread_id": f"workflow-builder:27:3:{session_id}"}}
             )
@@ -977,14 +960,8 @@ async def test_local_builder_routes_inference_and_builds_a_real_preview(
     assert create.call_args.kwargs["builder_session_id"] == str(session_id)
     assert len(calls) == expected_calls
     assert all(args.args[0] == 27 for args in config.await_args_list)
-    # The mode is a label on the request. The builder plans until the brief
-    # is approved; from then on the conversation is building.
-    assert [call["metadata"]["builder_stage"] for call in calls] == [
-        "plan",
-        "plan",
-        "build",
-        "build",
-    ]
+    # The builder plans until the brief is approved; from then on it builds,
+    # so the voice guide only reaches the calls made after approval.
     # The voice guide arrives once with the approved brief, not in every prompt.
     guide = render_guide()
     assert guide not in system
@@ -1032,11 +1009,7 @@ async def test_local_builder_routes_inference_and_builds_a_real_preview(
     assert row["turn_trace"] == (
         f"00-{turn_trace}-{format(message.context.span_id, '016x')}-01"
     )
-    # Inference and tools run under the request that made them.
-    assert [header.split("-")[1:3] for header in trace_headers] == [
-        [turn_trace, format(span.context.span_id, "016x")]
-        for span in (message, answer, approval, approval)
-    ]
+    # Tools run under the request that made them.
     children = [s for s in spans if s.name.startswith("mcp.")]
     assert children
     for child in children:
@@ -1050,7 +1023,7 @@ async def test_local_builder_routes_inference_and_builds_a_real_preview(
 
 
 @pytest.mark.asyncio
-async def test_builder_refuses_a_turn_before_storing_it_without_a_dograh_key(
+async def test_builder_refuses_a_turn_before_storing_it_without_a_model(
     monkeypatch,
     builder_execution,  # noqa: F811
 ):
@@ -1062,12 +1035,7 @@ async def test_builder_refuses_a_turn_before_storing_it_without_a_dograh_key(
     admitted = AsyncMock()
     # The shared execution fixture stubs the model check; exercise the real one.
     monkeypatch.setattr(execution, "builder_model_target", adapter.builder_model_target)
-    monkeypatch.setattr(
-        adapter.mps_service_key_client,
-        "find_runtime_service_key",
-        AsyncMock(return_value=None),
-    )
-    # Nor a default text model of the organisation's own to fall back to.
+    # The organisation has no default text model to run on.
     from api.schemas.ai_model_configuration import EffectiveAIModelConfiguration
     from api.services.configuration import ai_model_configuration
     from api.services.configuration.ai_model_configuration import (
@@ -1097,7 +1065,7 @@ async def test_builder_refuses_a_turn_before_storing_it_without_a_dograh_key(
             json={"request_id": str(uuid4()), "message": "Build a receptionist"},
         )
     assert response.status_code == 400
-    assert "Agent builder runs on Dograh models or a text model of your own" in (
+    assert "Agent builder runs on your default text model" in (
         response.json()["detail"]
     )
     admitted.assert_not_awaited()

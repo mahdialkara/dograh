@@ -347,13 +347,6 @@ async def test_timeout_is_actionable(connection, upstream):
     assert "private-elevenlabs-key" not in exc.value.detail
 
 
-@pytest.fixture(autouse=True)
-def mps_not_used(monkeypatch):
-    mock = AsyncMock(side_effect=AssertionError("External catalogs must never use MPS"))
-    monkeypatch.setattr(user_routes.mps_service_key_client, "get_voices", mock)
-    return mock
-
-
 @pytest.mark.parametrize(
     "provider", ["elevenlabs", "cartesia", "deepgram", "rime", "sarvam"]
 )
@@ -362,7 +355,7 @@ def mps_not_used(monkeypatch):
 )
 @pytest.mark.asyncio
 async def test_every_external_catalog_requires_its_own_active_connection(
-    provider, invalid, connection, upstream, client, mps_not_used
+    provider, invalid, connection, upstream, client
 ):
     connection.provider = provider
     if invalid == "wrong_provider":
@@ -386,7 +379,6 @@ async def test_every_external_catalog_requires_its_own_active_connection(
         404 if invalid in {"other_org", "archived"} else 400
     )
     assert requests == []
-    mps_not_used.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -679,32 +671,6 @@ async def test_sarvam_v4_voices_allow_cross_lingual_selection(connection, upstre
     assert hi_voice.language == "en-hi"
 
 
-@pytest.mark.asyncio
-async def test_only_dograh_uses_mps_without_a_byok_connection(client, mps_not_used):
-    mps_not_used.side_effect = None
-    mps_not_used.return_value = {
-        "provider": "dograh",
-        "voices": [{"voice_id": "dg:voice", "name": "Dograh voice"}],
-        "facets": {"languages": ["en"]},
-    }
-    response = await client.get(
-        "/user/configurations/voices/dograh", params={"language": "en"}
-    )
-    assert response.status_code == 200
-    assert response.json()["voices"][0]["voice_id"] == "dg:voice"
-    assert response.json()["facets"]["languages"] == ["en"]
-    mps_not_used.assert_awaited_once_with(
-        provider="dograh",
-        model=None,
-        language="en",
-        q=None,
-        gender=None,
-        accent=None,
-        organization_id=42,
-        created_by="user-42",
-    )
-
-
 def test_dynamic_voice_fields_are_backed_by_catalog_adapters():
     from api.services.configuration.registry import REGISTRY, ServiceType
     from api.services.configuration.voice_catalog_adapters import VOICE_CATALOGS
@@ -715,14 +681,13 @@ def test_dynamic_voice_fields_are_backed_by_catalog_adapters():
         if voice.get("voice_catalog"):
             dynamic_providers.add(provider.value)
     assert dynamic_providers == {
-        "dograh",
         "elevenlabs",
         "cartesia",
         "deepgram",
         "rime",
         "sarvam",
     }
-    assert dynamic_providers - {"dograh"} <= VOICE_CATALOGS.keys()
+    assert dynamic_providers <= VOICE_CATALOGS.keys()
 
 
 @pytest.mark.asyncio

@@ -122,126 +122,6 @@ async def test_public_agent_rejects_incomplete_outbound_setup_before_run_creatio
     provider.initiate_call.assert_not_awaited()
 
 
-@pytest.mark.parametrize(
-    "model_overrides",
-    [
-        None,
-        {
-            "model_configuration_uuid": "11111111-1111-4111-8111-111111111111",
-            "llm": {"settings": {"temperature": 0.4}},
-            "tts": {"settings": {"voice": "Alice"}},
-        },
-    ],
-)
-def test_trigger_route_uses_api_key_creator_for_attribution(model_overrides):
-    app = _make_test_app()
-    client = TestClient(app)
-
-    workflow = _active_workflow(trigger_path="trigger-uuid-123")
-    provider = _provider()
-    quota_mock = AsyncMock(
-        return_value=SimpleNamespace(has_quota=True, error_message="")
-    )
-
-    with (
-        patch("api.routes.public_agent.db_client") as mock_db,
-        patch("api.routes.public_agent.call_concurrency") as mock_concurrency,
-        patch(
-            "api.routes.public_agent.authorize_workflow_run_start",
-            new=quota_mock,
-        ),
-        patch(
-            "api.routes.public_agent.get_telephony_provider_by_id",
-            new=AsyncMock(return_value=provider),
-        ),
-        patch(
-            "api.routes.public_agent.get_backend_endpoints",
-            new=AsyncMock(return_value=("https://api.example.com", "wss://ignored")),
-        ),
-    ):
-        slot = object()
-        mock_concurrency.acquire_org_slot = AsyncMock(return_value=slot)
-        mock_concurrency.bind_workflow_run = AsyncMock()
-        mock_concurrency.release_workflow_run_slot = AsyncMock()
-        mock_concurrency.release_slot = AsyncMock()
-
-        mock_db.validate_api_key = AsyncMock(
-            return_value=SimpleNamespace(id=7, organization_id=11, created_by=22)
-        )
-        mock_db.get_agent_trigger_by_path = AsyncMock(
-            return_value=SimpleNamespace(
-                workflow_id=workflow.id,
-                organization_id=11,
-                state="active",
-            )
-        )
-        mock_db.get_workflow = AsyncMock(return_value=workflow)
-        mock_db.get_default_telephony_configuration = AsyncMock(
-            return_value=SimpleNamespace(id=55)
-        )
-        mock_db.create_workflow_run = AsyncMock(return_value=SimpleNamespace(id=501))
-        mock_db.update_workflow_run = AsyncMock()
-
-        response = client.post(
-            "/public/agent/trigger-uuid-123",
-            headers={"X-API-Key": "test-api-key"},
-            json={"phone_number": "+15551234567", "model_overrides": model_overrides},
-        )
-
-    assert response.status_code == 200
-    quota_mock.assert_awaited_once_with(
-        workflow_id=workflow.id,
-        organization_id=workflow.organization_id,
-        workflow_run_id=501,
-        actor_user=None,
-    )
-    mock_concurrency.acquire_org_slot.assert_awaited_once_with(
-        workflow.organization_id,
-        source="public_agent",
-        timeout=0,
-    )
-    mock_concurrency.bind_workflow_run.assert_awaited_once_with(slot, 501)
-    mock_db.get_workflow.assert_awaited_once_with(workflow.id, organization_id=11)
-
-    create_kwargs = mock_db.create_workflow_run.await_args.kwargs
-    assert create_kwargs["model_configuration_overrides"] == model_overrides
-    assert "model_overrides" not in create_kwargs["initial_context"]
-    assert create_kwargs["workflow_id"] == workflow.id
-    assert create_kwargs["user_id"] == 22
-    assert create_kwargs["organization_id"] == workflow.organization_id
-    assert create_kwargs["initial_context"]["agent_uuid"] == "trigger-uuid-123"
-    assert create_kwargs["initial_context"]["agent_identifier"] == "trigger-uuid-123"
-    assert create_kwargs["initial_context"]["agent_identifier_type"] == "trigger_path"
-    assert create_kwargs["initial_context"]["workflow_uuid"] == workflow.workflow_uuid
-    assert create_kwargs["initial_context"]["api_key_id"] == 7
-    assert create_kwargs["initial_context"]["api_key_created_by"] == 22
-    assert create_kwargs["initial_context"]["called_number"] == "+15551234567"
-    assert create_kwargs["initial_context"]["telephony_configuration_id"] == 55
-    assert create_kwargs["definition_id"] == 77
-    assert "name" not in create_kwargs["initial_context"]
-    assert not mock_db.get_draft_version.called
-
-    initiate_kwargs = provider.initiate_call.await_args.kwargs
-    assert initiate_kwargs["workflow_id"] == workflow.id
-    assert initiate_kwargs["from_number"] is None
-    # The media websocket URL is keyed on the org, not the workflow owner.
-    assert initiate_kwargs["organization_id"] == workflow.organization_id
-    mock_db.update_workflow_run.assert_awaited_once_with(
-        organization_id=workflow.organization_id,
-        run_id=501,
-        gathered_context={
-            "provider": "twilio",
-            "triggered_by": "api",
-            "call_id": "CA123",
-            "trigger_uuid": "trigger-uuid-123",
-        },
-        initial_context={
-            "called_number": "+15551234567",
-            "caller_number": "+15550000000",
-        },
-    )
-
-
 def test_trigger_route_uses_requested_configured_caller_id():
     app = _make_test_app()
     client = TestClient(app)
@@ -251,12 +131,6 @@ def test_trigger_route_uses_requested_configured_caller_id():
     with (
         patch("api.routes.public_agent.db_client") as mock_db,
         patch("api.routes.public_agent.call_concurrency") as mock_concurrency,
-        patch(
-            "api.routes.public_agent.authorize_workflow_run_start",
-            new=AsyncMock(
-                return_value=SimpleNamespace(has_quota=True, error_message="")
-            ),
-        ),
         patch(
             "api.routes.public_agent.get_telephony_provider_by_id",
             new=AsyncMock(return_value=provider),
@@ -356,17 +230,10 @@ def test_workflow_uuid_route_uses_scoped_lookup_and_shared_execution():
 
     workflow = _active_workflow()
     provider = _provider()
-    quota_mock = AsyncMock(
-        return_value=SimpleNamespace(has_quota=True, error_message="")
-    )
 
     with (
         patch("api.routes.public_agent.db_client") as mock_db,
         patch("api.routes.public_agent.call_concurrency") as mock_concurrency,
-        patch(
-            "api.routes.public_agent.authorize_workflow_run_start",
-            new=quota_mock,
-        ),
         patch(
             "api.routes.public_agent.get_telephony_provider_by_id",
             new=AsyncMock(return_value=provider),
@@ -448,17 +315,10 @@ def test_trigger_test_route_uses_draft_and_template_context_with_api_override():
         template_context_variables={"name": "john", "age": 12, "rank": 2},
     )
     provider = _provider()
-    quota_mock = AsyncMock(
-        return_value=SimpleNamespace(has_quota=True, error_message="")
-    )
 
     with (
         patch("api.routes.public_agent.db_client") as mock_db,
         patch("api.routes.public_agent.call_concurrency") as mock_concurrency,
-        patch(
-            "api.routes.public_agent.authorize_workflow_run_start",
-            new=quota_mock,
-        ),
         patch(
             "api.routes.public_agent.get_telephony_provider_by_id",
             new=AsyncMock(return_value=provider),
@@ -503,7 +363,6 @@ def test_trigger_test_route_uses_draft_and_template_context_with_api_override():
                     "called_number": "+15559999999",
                     "provider": "external-provider",
                     "runtime_configuration": {"llm_model": "external-model"},
-                    "mps_correlation_id": "external-correlation-id",
                 },
             },
         )
@@ -519,7 +378,6 @@ def test_trigger_test_route_uses_draft_and_template_context_with_api_override():
     assert create_kwargs["initial_context"]["called_number"] == "+15551234567"
     assert create_kwargs["initial_context"]["provider"] == "twilio"
     assert "runtime_configuration" not in create_kwargs["initial_context"]
-    assert "mps_correlation_id" not in create_kwargs["initial_context"]
     mock_db.update_workflow_run.assert_awaited_once_with(
         organization_id=workflow.organization_id,
         run_id=501,
@@ -547,17 +405,10 @@ def test_workflow_uuid_test_route_uses_draft_and_template_context():
         template_context_variables={"name": "john", "age": 12, "rank": 2},
     )
     provider = _provider()
-    quota_mock = AsyncMock(
-        return_value=SimpleNamespace(has_quota=True, error_message="")
-    )
 
     with (
         patch("api.routes.public_agent.db_client") as mock_db,
         patch("api.routes.public_agent.call_concurrency") as mock_concurrency,
-        patch(
-            "api.routes.public_agent.authorize_workflow_run_start",
-            new=quota_mock,
-        ),
         patch(
             "api.routes.public_agent.get_telephony_provider_by_id",
             new=AsyncMock(return_value=provider),
@@ -623,17 +474,10 @@ def test_trigger_route_still_returns_success_when_metadata_persistence_fails():
 
     workflow = _active_workflow(trigger_path="trigger-uuid-123")
     provider = _provider()
-    quota_mock = AsyncMock(
-        return_value=SimpleNamespace(has_quota=True, error_message="")
-    )
 
     with (
         patch("api.routes.public_agent.db_client") as mock_db,
         patch("api.routes.public_agent.call_concurrency") as mock_concurrency,
-        patch(
-            "api.routes.public_agent.authorize_workflow_run_start",
-            new=quota_mock,
-        ),
         patch(
             "api.routes.public_agent.get_telephony_provider_by_id",
             new=AsyncMock(return_value=provider),
@@ -731,76 +575,6 @@ def test_trigger_route_rejects_when_concurrency_limit_reached():
     mock_db.create_workflow_run.assert_not_called()
 
 
-@pytest.mark.parametrize("status_code", [402, 422, 503])
-def test_trigger_route_releases_concurrency_slot_when_quota_fails(status_code):
-    app = _make_test_app()
-    client = TestClient(app)
-
-    workflow = _active_workflow(trigger_path="trigger-uuid-123")
-    provider = _provider()
-    quota_mock = AsyncMock(
-        return_value=SimpleNamespace(
-            has_quota=False, error_message="Quota exceeded", status_code=status_code
-        )
-    )
-    if status_code == 503:
-        from fastapi import HTTPException
-
-        quota_mock.side_effect = HTTPException(status_code=503)
-    mark_failed_mock = AsyncMock()
-
-    with (
-        patch("api.routes.public_agent.db_client") as mock_db,
-        patch("api.routes.public_agent.call_concurrency") as mock_concurrency,
-        patch(
-            "api.routes.public_agent.authorize_workflow_run_start",
-            new=quota_mock,
-        ),
-        patch(
-            "api.routes.public_agent.mark_workflow_run_failed",
-            new=mark_failed_mock,
-        ),
-        patch(
-            "api.routes.public_agent.get_telephony_provider_by_id",
-            new=AsyncMock(return_value=provider),
-        ),
-    ):
-        mock_concurrency.acquire_org_slot = AsyncMock(return_value=object())
-        mock_concurrency.bind_workflow_run = AsyncMock()
-        mock_concurrency.release_workflow_run_slot = AsyncMock()
-        mock_concurrency.release_slot = AsyncMock()
-
-        mock_db.validate_api_key = AsyncMock(
-            return_value=SimpleNamespace(id=7, organization_id=11, created_by=22)
-        )
-        mock_db.get_agent_trigger_by_path = AsyncMock(
-            return_value=SimpleNamespace(
-                workflow_id=workflow.id,
-                organization_id=11,
-                state="active",
-            )
-        )
-        mock_db.get_workflow = AsyncMock(return_value=workflow)
-        mock_db.get_default_telephony_configuration = AsyncMock(
-            return_value=SimpleNamespace(id=55)
-        )
-        mock_db.create_workflow_run = AsyncMock(return_value=SimpleNamespace(id=501))
-
-        response = client.post(
-            "/public/agent/trigger-uuid-123",
-            headers={"X-API-Key": "test-api-key"},
-            json={"phone_number": "+15551234567"},
-        )
-
-    assert response.status_code == status_code
-    mark_failed_mock.assert_awaited_once_with(
-        501,
-        "Could not authorize call startup" if status_code == 503 else "Quota exceeded",
-    )
-    mock_concurrency.release_workflow_run_slot.assert_awaited_once_with(501)
-    provider.initiate_call.assert_not_awaited()
-
-
 def test_trigger_rejects_inline_credentials_without_echoing_or_creating_run():
     client = TestClient(_make_test_app())
     with patch("api.routes.public_agent.db_client") as mock_db:
@@ -860,11 +634,6 @@ async def test_callback_url_failure_closes_run_and_releases_slot(monkeypatch):
     monkeypatch.setattr(route, "mark_workflow_run_failed", failed)
     monkeypatch.setattr(
         route, "get_telephony_provider_by_id", AsyncMock(return_value=provider)
-    )
-    monkeypatch.setattr(
-        route,
-        "authorize_workflow_run_start",
-        AsyncMock(return_value=SimpleNamespace(has_quota=True)),
     )
     monkeypatch.setattr(
         route, "get_backend_endpoints", AsyncMock(side_effect=ValueError("unavailable"))

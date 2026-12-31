@@ -56,7 +56,6 @@ from api.services.pipecat.ws_sender_registry import (
     register_ws_sender,
     unregister_ws_sender,
 )
-from api.services.quota_service import authorize_workflow_run_start
 from api.services.workflow.embed_session_service import (
     EmbedSessionValidationError,
     resolve_embed_session,
@@ -550,26 +549,6 @@ class SignalingManager:
         set_current_run_id(workflow_run_id)
         set_current_org_id(organization_id)
 
-        # Check Dograh quota before initiating the call (apply per-workflow
-        # model_overrides so we evaluate the keys this workflow will use).
-        quota_result = await authorize_workflow_run_start(
-            workflow_id=workflow_id,
-            organization_id=organization_id,
-            workflow_run_id=workflow_run_id,
-            actor_user=user,
-        )
-        if not quota_result.has_quota:
-            # Send error response for quota issues
-            await ws.send_json(
-                {
-                    "type": "error",
-                    "payload": {
-                        "error_type": quota_result.error_code,
-                        "message": quota_result.error_message,
-                    },
-                }
-            )
-            return
 
         if pc_id in self._peer_connections:
             if self._peer_connection_owners.get(pc_id) != connection_key:

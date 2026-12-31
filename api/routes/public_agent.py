@@ -24,7 +24,6 @@ from api.services.call_concurrency import (
     CallConcurrencyLimitError,
     call_concurrency,
 )
-from api.services.quota_service import authorize_workflow_run_start
 from api.services.telephony.base import CallInitiationUncertainError
 from api.services.telephony.factory import get_telephony_provider_by_id
 from api.services.telephony.outbound_call import OutboundAttempt, save_outbound_call
@@ -328,30 +327,6 @@ async def _execute_resolved_target(
         f"to phone number {request.phone_number}"
     )
 
-    # Check Dograh quota after the run exists so hosted v2 can mint and store
-    # the MPS correlation id before the provider starts the call.
-    try:
-        quota_result = await authorize_workflow_run_start(
-            workflow_id=target.workflow.id,
-            organization_id=target.organization_id,
-            workflow_run_id=workflow_run.id,
-            actor_user=actor_user,
-        )
-    except (Exception, asyncio.CancelledError):
-        await mark_workflow_run_failed(
-            workflow_run.id, "Could not authorize call startup"
-        )
-        await call_concurrency.release_workflow_run_slot(workflow_run.id)
-        raise
-    if not quota_result.has_quota:
-        await mark_workflow_run_failed(
-            workflow_run.id, quota_result.error_message or "Quota exceeded"
-        )
-        await call_concurrency.release_workflow_run_slot(workflow_run.id)
-        raise HTTPException(
-            status_code=getattr(quota_result, "status_code", 402),
-            detail=quota_result.error_message,
-        )
 
     # 9. Construct webhook URL for telephony provider callback
     try:

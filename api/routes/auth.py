@@ -22,7 +22,6 @@ from api.services.auth.depends import (
 from api.services.auth.password import change_local_password
 from api.services.authz.permissions import Role
 from api.services.membership.naming import default_workspace_name
-from api.services.organization_bootstrap import ensure_organization_bootstrapped
 from api.services.posthog_client import capture_event
 from api.services.posthog_tenant import tenant_properties
 from api.utils.auth import create_jwt_token, hash_password, verify_password
@@ -71,16 +70,6 @@ async def signup(request: SignupRequest):
     )
     await db_client.update_user_selected_organization(user.id, organization.id)
 
-    # Create default service configuration. This never raises, so signup still
-    # succeeds if MPS is down; `_handle_oss_auth` re-enters bootstrap on the
-    # user's subsequent authenticated requests, so a failure here is recovered
-    # rather than permanent. Doing it here anyway means the common case has a
-    # model configuration and SIP connectivity by the time the UI first loads.
-    await ensure_organization_bootstrapped(
-        organization.id,
-        created_by=user.provider_id,
-    )
-
     # Create JWT token
     token = create_jwt_token(user.id, request.email)
 
@@ -119,6 +108,18 @@ async def login(request: LoginRequest):
     # Verify password
     if not verify_password(request.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Invalid email or password")
+
+    # Where this app owns membership, access comes only from a workspace: an
+    # account that was removed from its last one cannot sign in at all.
+    from api.services.membership.service import manages_membership
+
+    if manages_membership():
+        memberships = await db_client.list_user_memberships(user.id)
+        if not memberships:
+            raise HTTPException(
+                status_code=403,
+                detail="This account does not belong to a workspace. Ask a workspace admin.",
+            )
 
     capture_event(
         distinct_id=str(user.provider_id),

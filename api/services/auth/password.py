@@ -11,9 +11,8 @@ from api.utils.auth import hash_password, verify_password
 MAX_PASSWORD_BYTES = 72
 
 
-async def change_local_password(
-    user: UserModel, current_password: str, new_password: str
-) -> int:
+def validate_new_password(new_password: str) -> None:
+    """Length rules for any password this installation sets."""
     if len(new_password) < MIN_PASSWORD_LENGTH:
         raise HTTPException(
             status_code=400,
@@ -24,6 +23,12 @@ async def change_local_password(
             status_code=400,
             detail=f"Your new password must be at most {MAX_PASSWORD_BYTES} bytes.",
         )
+
+
+async def change_local_password(
+    user: UserModel, current_password: str, new_password: str
+) -> int:
+    validate_new_password(new_password)
     if (
         not user.password_hash
         or not current_password

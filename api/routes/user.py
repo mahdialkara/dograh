@@ -9,7 +9,6 @@ from api.db.models import (
     UserModel,
 )
 from api.errors.failure import ErrorSource, classify_exception, log_failure
-from api.errors.mps import MPSUnavailableError
 from api.schemas.onboarding_state import OnboardingState, OnboardingStateUpdate
 from api.schemas.voices import VoiceInfo, VoicesResponse
 from api.schemas.widget_texts import WidgetTexts
@@ -40,7 +39,6 @@ from api.services.configuration.defaults import DEFAULT_SERVICE_PROVIDERS
 from api.services.configuration.masking import mask_user_config
 from api.services.configuration.registry import REGISTRY, ServiceType
 from api.services.configuration.voice_catalog import get_connection_voices
-from api.services.mps_service_key_client import mps_service_key_client
 from api.services.organization_preferences import (
     get_organization_preferences,
     upsert_organization_preferences,
@@ -140,7 +138,6 @@ class UserConfigurationRequestResponseSchema(BaseModel):
     is_realtime: bool | None = None
     test_phone_number: str | None = None
     timezone: str | None = None
-    organization_pricing: dict[str, Union[float, str, bool]] | None = None
 
 
 @router.get("/configurations/user")
@@ -157,16 +154,6 @@ async def get_user_configurations(
             masked_config["test_phone_number"] = preferences.test_phone_number
         if preferences.timezone is not None:
             masked_config["timezone"] = preferences.timezone
-
-    # Add organization pricing info if available
-    if user.selected_organization_id:
-        org = await db_client.get_organization_by_id(user.selected_organization_id)
-        if org and org.price_per_second_usd is not None:
-            masked_config["organization_pricing"] = {
-                "price_per_second_usd": org.price_per_second_usd,
-                "currency": "USD",
-                "billing_enabled": True,
-            }
 
     return masked_config
 
@@ -216,16 +203,6 @@ async def update_user_configurations(
             masked_config["test_phone_number"] = preferences.test_phone_number
         if preferences.timezone is not None:
             masked_config["timezone"] = preferences.timezone
-
-    # Add organization pricing info if available
-    if user.selected_organization_id:
-        org = await db_client.get_organization_by_id(user.selected_organization_id)
-        if org and org.price_per_second_usd is not None:
-            masked_config["organization_pricing"] = {
-                "price_per_second_usd": org.price_per_second_usd,
-                "currency": "USD",
-                "billing_enabled": True,
-            }
 
     return masked_config
 
@@ -390,7 +367,7 @@ async def reactivate_api_key(
 
 
 # Voice Configuration Endpoints
-TTSProvider = Literal["elevenlabs", "deepgram", "sarvam", "cartesia", "dograh", "rime"]
+TTSProvider = Literal["elevenlabs", "deepgram", "sarvam", "cartesia", "rime"]
 
 
 @router.get("/configurations/voices/{provider}")
@@ -404,63 +381,26 @@ async def get_voices(
     provider_connection_uuid: Optional[str] = None,
     user: UserModel = Depends(require()),
 ) -> VoicesResponse:
-    """Get voices from Dograh's managed catalog or a saved provider connection.
+    """Get voices from a saved provider connection.
 
-    External providers require provider_connection_uuid for an active connection
-    in the selected organization. Model and language filtering depends on the
-    provider's catalog capabilities.
+    Requires provider_connection_uuid for an active connection in the selected
+    organization. Model and language filtering depends on the provider's
+    catalog capabilities.
     """
     if not user.selected_organization_id:
         raise HTTPException(status_code=400, detail="No organization selected")
-    if provider != "dograh":
-        if not provider_connection_uuid:
-            raise HTTPException(
-                status_code=400,
-                detail="Select a provider connection to load voices",
-            )
-        return await get_connection_voices(
-            provider,
-            user.selected_organization_id,
-            provider_connection_uuid,
-            model=model,
-            language=language,
-            q=q,
-            gender=gender,
-            accent=accent,
-        )
-    try:
-        result = await mps_service_key_client.get_voices(
-            provider=provider,
-            model=model,
-            language=language,
-            q=q,
-            gender=gender,
-            accent=accent,
-            organization_id=user.selected_organization_id,
-            created_by=user.provider_id,
-        )
-        return VoicesResponse(
-            provider=result.get("provider", provider),
-            voices=[VoiceInfo(**voice) for voice in result.get("voices", [])],
-            facets=result.get("facets"),
-        )
-    except MPSUnavailableError:
-        # The MPS boundary emitted the classified failure. The app-level handler
-        # converts this typed dependency failure to a customer-safe HTTP 503.
-        raise
-    except Exception as e:
-        log_failure(
-            classify_exception(
-                e,
-                source=ErrorSource.PLATFORM,
-                provider="dograh",
-                error_owner="operator",
-            ),
-            organization_id=user.selected_organization_id,
-            operation="validate_voice_catalog_response",
-            requested_provider=provider,
-        )
+    if not provider_connection_uuid:
         raise HTTPException(
-            status_code=500,
-            detail=f"Failed to fetch voices for {provider}",
-        ) from e
+            status_code=400,
+            detail="Select a provider connection to load voices",
+        )
+    return await get_connection_voices(
+        provider,
+        user.selected_organization_id,
+        provider_connection_uuid,
+        model=model,
+        language=language,
+        q=q,
+        gender=gender,
+        accent=accent,
+    )

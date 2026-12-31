@@ -2,22 +2,19 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Annotated
 
-from fastapi import Depends, Header, HTTPException, Query, WebSocket
-from loguru import logger
-
-from api.constants import AUTH_PROVIDER, DEPLOYMENT_MODE, DOGRAH_DEPLOYMENT_ID
+from api.constants import AUTH_PROVIDER, DOGRAH_DEPLOYMENT_ID
 from api.db import db_client
 from api.db.models import UserModel
 from api.enums import PostHogEvent
 from api.services import account_policy
 from api.services.auth.stack_auth import stackauth
 from api.services.authz.permissions import Role
-from api.services.mps_billing import ensure_signup_grant
-from api.services.organization_bootstrap import ensure_organization_bootstrapped
 from api.services.posthog_client import capture_event, set_person_properties
 from api.services.posthog_tenant import identify_account, tenant_groups
 from api.utils.auth import decode_jwt_token
 from api.utils.request_actor import clear_actor, set_actor
+from fastapi import Depends, Header, HTTPException, Query, WebSocket
+from loguru import logger
 
 # Set on the user object returned by ``get_user``: the caller's role in their
 # selected organization (None when they have no workspace). Read by
@@ -70,6 +67,10 @@ async def _authenticate_user(authorization, x_api_key, *, allow_teamless):
     user = await _resolve_user(authorization, x_api_key, allow_teamless=allow_teamless)
     set_actor(user)
     return user
+
+
+def _stack_team_name(stack_user: dict) -> str | None:
+    return (stack_user.get("selected_team") or {}).get("display_name") or None
 
 
 async def _resolve_user(authorization, x_api_key, *, allow_teamless):
@@ -237,94 +238,7 @@ async def _resolve_user(authorization, x_api_key, *, allow_teamless):
             detail=f"Failed to map user to organization: {exc}",
         )
 
-    # Deliberately outside the org-mapping branch above: provisioning is keyed
-    # on whether the organization is actually configured, not on whether this
-    # request happened to create it or switch the user into it. That is what
-    # lets a failed attempt be retried instead of stranding the organization
-    # with no model configuration forever. It is safe to call every request —
-    # it self-limits to one indexed read once the organization is provisioned.
-    await ensure_organization_bootstrapped(
-        organization.id,
-        created_by=str(stack_user["id"]),
-    )
-
-    # Only admitted accounts reach trial provisioning.
-    # Retry on later authenticated requests if MPS was unavailable at signup.
-    await ensure_signup_grant(organization.id, created_by=str(stack_user["id"]))
-
     return user_model
-
-
-async def get_service_key_user(
-    user: UserModel = Depends(get_user),
-    authorization: Annotated[str | None, Header()] = None,
-) -> UserModel:
-    """Hosted account keys require a verified email.
-
-    Self-hosted installs never mint keys here; they connect a Dograh account
-    and collect a key bound to it (``routes/dograh_account_connect``).
-    """
-    if DEPLOYMENT_MODE == "oss":
-        raise HTTPException(
-            status_code=403,
-            detail="Connect your Dograh account on the Models page to use Dograh models",
-        )
-    return await get_verified_stack_user(user, authorization)
-
-
-@dataclass(frozen=True)
-class VerifiedStackIdentity:
-    """A signed-in user, with the Stack identity that verified them."""
-
-    user: UserModel
-    identity: dict
-
-    @property
-    def team_name(self) -> str | None:
-        return _stack_team_name(self.identity)
-
-
-async def get_verified_stack_user(
-    user: UserModel = Depends(get_user),
-    authorization: Annotated[str | None, Header()] = None,
-) -> UserModel:
-    """Key issuance requires a current verified Stack identity, never OSS/API auth."""
-    return (await get_verified_stack_identity(user, authorization)).user
-
-
-async def get_verified_stack_identity(
-    user: UserModel = Depends(get_user),
-    authorization: Annotated[str | None, Header()] = None,
-) -> VerifiedStackIdentity:
-    """Like ``get_verified_stack_user``, keeping the identity Stack returned."""
-    if AUTH_PROVIDER != "stack" or DEPLOYMENT_MODE == "oss":
-        raise HTTPException(
-            status_code=403,
-            detail="Get a service key at https://app.dograh.com/get-service-key",
-        )
-    identity = await stackauth.get_user(authorization)
-    if not identity or str(identity.get("id")) != str(user.provider_id):
-        raise HTTPException(
-            status_code=401, detail="Sign in with your verified email to create a key"
-        )
-    if not identity.get("primary_email_verified") or not identity.get("primary_email"):
-        raise HTTPException(
-            status_code=403, detail="Verify your email before creating a service key"
-        )
-    team_id = identity.get("selected_team_id") or (
-        identity.get("selected_team") or {}
-    ).get("id")
-    await account_policy.require_session(identity, team_id)
-    organization = await db_client.get_organization_by_id(user.selected_organization_id)
-    if not team_id or not organization or organization.provider_id != team_id:
-        raise HTTPException(
-            status_code=403, detail="Selected team does not match your organization"
-        )
-    return VerifiedStackIdentity(user=user, identity=identity)
-
-
-def _stack_team_name(stack_user: dict) -> str | None:
-    return (stack_user.get("selected_team") or {}).get("display_name") or None
 
 
 def _sync_created_organization_to_posthog(
@@ -446,14 +360,6 @@ async def get_local_session_user(
 async def _handle_oss_auth(authorization: str | None) -> UserModel:
     user = await get_local_session_user(authorization)
     await _resolve_local_membership(user)
-
-    # Deliberately outside the try above: a provisioning failure must not be
-    # reported to the user as an expired token.
-    if user.selected_organization_id:
-        await ensure_organization_bootstrapped(
-            user.selected_organization_id,
-            created_by=user.provider_id,
-        )
 
     return user
 

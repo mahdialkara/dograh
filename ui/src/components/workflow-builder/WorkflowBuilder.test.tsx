@@ -7,14 +7,10 @@ const can = vi.hoisted(() => vi.fn(() => true));
 const access = vi.hoisted(() => ({ loaded: true }));
 vi.mock('@/context/AccessContext', () => ({ useAccess: () => ({ access: access.loaded ? {} : null, can }) }));
 
-const mocks = vi.hoisted(() => ({ signedIn: true, get: vi.fn(), open: vi.fn(), events: vi.fn(), cancel: vi.fn(), send: vi.fn(), save: vi.fn(), push: vi.fn(), list: vi.fn(), rename: vi.fn(), remove: vi.fn(), continueFrom: vi.fn(), undo: vi.fn(), restore: vi.fn(), memory: vi.fn(), token: vi.fn(async () => 'token'), dograhStatus: 'connected', ownModel: false, deploymentMode: 'oss', refreshDograh: vi.fn() }));
+const mocks = vi.hoisted(() => ({ signedIn: true, get: vi.fn(), open: vi.fn(), events: vi.fn(), cancel: vi.fn(), send: vi.fn(), save: vi.fn(), push: vi.fn(), list: vi.fn(), rename: vi.fn(), remove: vi.fn(), continueFrom: vi.fn(), undo: vi.fn(), restore: vi.fn(), memory: vi.fn(), token: vi.fn(async () => 'token'), deploymentMode: 'oss' }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }));
-vi.mock('@/context/DograhAccountContext', () => ({ useDograhAccount: () => ({ status: mocks.dograhStatus, ownModel: mocks.ownModel, refresh: mocks.refreshDograh }) }));
 vi.mock('@/context/AppConfigContext', () => ({ useAppConfig: () => ({ config: { deploymentMode: mocks.deploymentMode } }) }));
 vi.mock('@/context/OnboardingContext', () => ({ useOnboarding: () => ({ loading: false, hasCompletedAction: () => false, markActionCompleted: vi.fn() }) }));
-vi.mock('@/components/model-connections/DograhAccountConnect', () => ({
-    DograhAccountConnectFlow: ({ onConnected }: { onConnected: () => Promise<void> }) => <button onClick={() => void onConnected()}>Approve on Dograh</button>,
-}));
 vi.mock('@/lib/auth', () => ({ useAuth: () => ({ user: mocks.signedIn ? { id: '1', organizationId: '7' } : null, loading: false, getAccessToken: mocks.token }) }));
 vi.mock('@/client/sdk.gen', () => ({
     getBuilderSessionApiV1WorkflowBuilderSessionIdGet: mocks.get,
@@ -42,8 +38,6 @@ beforeEach(() => {
     can.mockReturnValue(true);
     access.loaded = true;
     mocks.signedIn = true;
-    mocks.dograhStatus = 'connected';
-    mocks.ownModel = false;
     mocks.deploymentMode = 'oss';
     Element.prototype.scrollIntoView = vi.fn();
     window.history.replaceState({}, '', '/workflow/create?session=retained-session');
@@ -148,33 +142,6 @@ it('shows automatic update errors without navigating or refreshing the editor', 
     fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
     expect((await screen.findByRole('alert')).textContent).toContain('The workflow changed');
     expect(onSaved).not.toHaveBeenCalled();
-});
-
-it.each(['allowed', 'refused', 'not loaded'])('handles a credit denial with billing access %s', async billing => {
-    const canViewBilling = billing === 'allowed';
-    can.mockReturnValue(billing !== 'refused');
-    access.loaded = billing !== 'not loaded';
-    mocks.deploymentMode = 'saas';
-    mocks.send.mockImplementation(async () => ({ stream: (async function* () {
-        yield { type: 'error', error_code: 'dograh-insufficient-credits', message: 'This workspace needs more credits.', status_code: 402, upstream_status_code: 403 };
-    })() }));
-    render(<WorkflowBuilder />);
-    await screen.findByText('Build a receptionist');
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Change the greeting' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
-    const alert = await screen.findByRole('alert');
-    if (billing !== 'not loaded') expect(can).toHaveBeenCalledWith('billing.read');
-    if (canViewBilling) {
-        expect(alert.textContent).toContain('This workspace needs more credits.');
-        expect(screen.getByRole('link', { name: 'Open Billing page' }).getAttribute('href')).toBe('/billing');
-    } else {
-        expect(alert.textContent).toContain('This workspace needs more credits. Ask a workspace admin to add credits.');
-        expect(screen.queryByRole('link', { name: 'Open Billing page' })).toBeNull();
-    }
-    expect(screen.queryByRole('link', { name: 'Open Models page' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Reconnect' })).toBeNull();
-    expect(mocks.refreshDograh).not.toHaveBeenCalled();
-    expect(mocks.send).toHaveBeenCalledOnce();
 });
 
 it('keeps testing blocked until the worker has saved the changes', async () => {
@@ -336,79 +303,6 @@ it('shows a sign-in action when authentication finishes without a user', () => {
     expect(screen.queryByText('Restoring conversation…')).toBeNull();
     expect(mocks.open).not.toHaveBeenCalled();
     expect(mocks.get).not.toHaveBeenCalled();
-});
-
-it.each(['missing', 'invalid'])('waits for submission before offering setup when the Dograh key is %s, then sends the preserved prompt', async (status) => {
-    mocks.dograhStatus = status;
-    window.history.replaceState({}, '', '/workflow/create');
-    render(<WorkflowBuilder />);
-    const composer = await screen.findByRole('textbox');
-    expect(screen.getByText('What should your agent do?')).toBeTruthy();
-    expect(screen.queryByRole('dialog')).toBeNull();
-    fireEvent.change(composer, { target: { value: 'Build my receptionist' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
-    expect(await screen.findByRole('dialog', { name: 'Set up AI models' })).toBeTruthy();
-    expect((composer as HTMLTextAreaElement).value).toBe('Build my receptionist');
-    expect(mocks.send).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Approve on Dograh' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Continue' }));
-    await waitFor(() => expect(mocks.send).toHaveBeenCalledOnce());
-    expect(mocks.send.mock.calls[0][0].body.message).toBe('Build my receptionist');
-    expect(mocks.refreshDograh).toHaveBeenCalledOnce();
-    expect(mocks.push).not.toHaveBeenCalled();
-});
-
-it('retains an edit request when setup is skipped and asks again on resubmission', async () => {
-    mocks.dograhStatus = 'missing';
-    render(<WorkflowBuilder workflowId={41} />);
-    await screen.findByText('Build a receptionist');
-    const composer = screen.getByRole('textbox');
-    fireEvent.change(composer, { target: { value: 'Change the greeting' } });
-    fireEvent.keyDown(composer, { key: 'Enter' });
-    fireEvent.click(await screen.findByRole('button', { name: 'Skip for now' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect((composer as HTMLTextAreaElement).value).toBe('Change the greeting');
-    expect(mocks.send).not.toHaveBeenCalled();
-    fireEvent.keyDown(composer, { key: 'Enter' });
-    expect(await screen.findByRole('dialog', { name: 'Set up AI models' })).toBeTruthy();
-});
-
-it('asks hosted organizations to fix their Dograh connection on the Models page', async () => {
-    mocks.dograhStatus = 'invalid';
-    mocks.deploymentMode = 'saas';
-    render(<WorkflowBuilder workflowId={41} />);
-    const gate = await screen.findByRole('region', { name: 'Agent builder setup' });
-    expect(gate.textContent).toContain('no longer accepts');
-    expect(screen.getByRole('link', { name: 'Open Models page' }).getAttribute('href')).toBe('/model-configurations');
-    expect(screen.queryByRole('button', { name: 'Connect Dograh account' })).toBeNull();
-    // Editing an agent already has a canvas.
-    expect(screen.queryByRole('button', { name: 'Start from a blank canvas' })).toBeNull();
-    expect(screen.queryByRole('textbox')).toBeNull();
-});
-
-it.each(['oss', 'saas'])('builds on the organization\'s own text model without asking for a Dograh account (%s)', async deploymentMode => {
-    mocks.dograhStatus = 'missing';
-    mocks.ownModel = true;
-    mocks.deploymentMode = deploymentMode;
-    render(<WorkflowBuilder />);
-    const composer = await screen.findByRole('textbox');
-    fireEvent.change(composer, { target: { value: 'Build a receptionist' } });
-    fireEvent.keyDown(composer, { key: 'Enter' });
-    await waitFor(() => expect(mocks.send).toHaveBeenCalledOnce());
-    // Neither the hosted gate nor the self-hosted setup modal stands in the way.
-    expect(screen.queryByRole('region', { name: 'Agent builder setup' })).toBeNull();
-    expect(screen.queryByRole('dialog', { name: 'Set up AI models' })).toBeNull();
-});
-
-it('holds sending until the Dograh status is known', async () => {
-    mocks.dograhStatus = 'loading';
-    window.history.replaceState({}, '', '/workflow/create');
-    render(<WorkflowBuilder />);
-    const composer = await screen.findByRole('textbox');
-    fireEvent.change(composer, { target: { value: 'Build a receptionist' } });
-    expect((screen.getByRole('button', { name: 'Send message' }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.keyDown(composer, { key: 'Enter' });
-    expect(mocks.send).not.toHaveBeenCalled();
 });
 
 const conversation = (overrides = {}) => ({

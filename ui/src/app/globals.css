@@ -94,11 +94,6 @@
      #A01775 only reaches 2.4:1 against the card (the bright tint clears 6.6). */
   --cta-bright: oklch(0.72 0.18 345);
   --cta-ink: var(--cta);
-  /* Giant faded "AfriVoiceAgents" wordmark (Geist Bold outlines, the app's UI
-     font, shipped as static artwork in /public; fill + 0.9% opacity are baked
-     into the files). Theme-switched here; consumed by .app-surface and
-     .auth-imprint. */
-  --brand-imprint: url("/brand-imprint-light.svg");
 }
 
 .dark {
@@ -134,7 +129,6 @@
   /* The brand fill (--primary) is inherited unchanged; only the ink form
      lifts for the dark surfaces. Always-dark panels use --cta-bright directly. */
   --cta-ink: var(--cta-bright);
-  --brand-imprint: url("/brand-imprint-dark.svg");
 }
 
 @layer base {
@@ -247,43 +241,12 @@
   }
 
   /* Matte app background — flat charcoal (dark) / soft paper (light), NO
-     gradients, with one subtle graphic in BOTH themes: the giant faded
-     "AfriVoiceAgents" wordmark (--brand-imprint, defined in :root/.dark)
-     pinned to the bottom of the viewport. */
-  /* NOTE: background-attachment: fixed positions in VIEWPORT space but only
-     paints inside .app-surface, which starts right of the ~270px sidebar —
-     the +135px x-shift recentres the wordmark on the VISIBLE canvas, and the
-     size leaves it the same ~55px margin either side of that canvas. */
+     gradients and no graphics. */
   .app-surface {
     background-color: oklch(0.984 0.001 80);
-    background-image: var(--brand-imprint);
-    background-size: min(1400px, calc(100vw - 380px)) auto;
-    background-position: calc(50% + 135px) calc(100% - 24px);
-    background-repeat: no-repeat;
-    background-attachment: fixed;
-  }
-  /* Sidebar is offcanvas on small screens — true centre there, so it gets the
-     whole width to sit in. */
-  @media (max-width: 767px) {
-    .app-surface {
-      background-position: center calc(100% - 24px);
-      background-size: min(92vw, 1400px) auto;
-    }
   }
   .dark .app-surface {
     background-color: oklch(0.165 0.002 80);
-  }
-
-  /* Giant faded "AfriVoiceAgents" imprint for the auth pages (applied to the
-     AuthShell form column, shared by Stack + OSS login/signup). Same
-     --brand-imprint as .app-surface; element-relative here (no fixed
-     attachment), so it centers and scales to whatever element carries the
-     class. */
-  .auth-imprint {
-    background-image: var(--brand-imprint);
-    background-size: min(94%, 1400px) auto;
-    background-position: center calc(100% - 32px);
-    background-repeat: no-repeat;
   }
 
   /* "On air" indicator for the event banner's LIVE eyebrow: the dot itself
@@ -354,62 +317,6 @@
 .dark .card-weave {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='M0 0l12 12M12 0L0 12' stroke='%23ffffff' stroke-opacity='.01' fill='none'/%3E%3C/svg%3E");
   border-top-color: color-mix(in oklab, var(--cta-bright) 35%, rgb(255 255 255 / 0.2));
-}
-
-/* Lead-form shell ("Ledger" treatment, user-approved 2026-06-11): neutral
-   charcoal slab where ONLY the header band is darker (body and footer share
-   the slab colour), muted compact labels, and underline-only fields with a
-   brand-accent underline on focus. Applied by LeadModalShell; CaptchaChallenge
-   reuses slab + underline. */
-.dark .lead-form-slab {
-  background-color: oklch(0.215 0 0);
-  border-color: rgb(255 255 255 / 0.1);
-}
-/* Muted, compact labels — the big white default labels read amateurish. */
-.lead-form-underline label {
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: var(--muted-foreground);
-}
-/* Ghost placeholders: present on every field, but barely-there. */
-.lead-form-underline :is(input, textarea)::placeholder {
-  color: var(--muted-foreground);
-  opacity: 0.14;
-}
-.lead-form-underline [data-slot="select-trigger"][data-placeholder] {
-  color: color-mix(in oklab, var(--muted-foreground) 17%, transparent);
-}
-/* Underline-only fields: transparent box, hairline bottom border, brand-accent
-   underline on the focused control. Compact heights keep rows tight. */
-.lead-form-underline :is(input, textarea, [data-slot="select-trigger"]) {
-  background-color: transparent;
-  border-top: 0;
-  border-left: 0;
-  border-right: 0;
-  border-bottom: 1px solid var(--border);
-  border-radius: 0;
-  box-shadow: none;
-  padding-left: 2px;
-  padding-right: 2px;
-}
-.lead-form-underline :is(input, [data-slot="select-trigger"]) {
-  height: 2.125rem;
-}
-.lead-form-underline textarea {
-  min-height: 3.25rem;
-}
-/* The phone country selector ships its own box — flatten it to match. */
-.lead-form-underline .react-international-phone-country-selector-button {
-  border: 0 !important;
-  border-bottom: 1px solid var(--border) !important;
-  border-radius: 0 !important;
-  background: transparent !important;
-}
-.lead-form-underline :is(input, textarea, [data-slot="select-trigger"]):focus-visible,
-.lead-form-underline [data-slot="select-trigger"][data-state="open"] {
-  outline: none;
-  box-shadow: none;
-  border-bottom-color: var(--cta-ink);
 }
 
 /* Event banner (Dograh Cloud only, NEXT_PUBLIC_EVENT_BANNER=1). The bar is

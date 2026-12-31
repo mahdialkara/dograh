@@ -29,7 +29,6 @@ from api.services.integrations import (
     IntegrationRuntimeContext,
     create_runtime_sessions,
 )
-from api.services.observability import mps_voice
 from api.services.observability.active_calls import (
     register_active_call as register_worker_active_call,
 )
@@ -150,7 +149,6 @@ def _create_answer_supervisor(
     start_node,
     context,
     user_config,
-    correlation_id,
     get_parent_context=None,
 ):
     config = resolve_answer_supervisor_config(
@@ -166,7 +164,6 @@ def _create_answer_supervisor(
     if voicemail_config.get("use_workflow_llm", True):
         classifier_llm = create_llm_service(
             user_config,
-            correlation_id=correlation_id,
             usage_context="voicemail_detection",
         )
     else:
@@ -880,19 +877,6 @@ async def _run_pipeline_impl(
             )
         )
 
-    from api.services.managed_model_services import (
-        MPS_CORRELATION_ID_CONTEXT_KEY,
-        ensure_mps_correlation_id,
-    )
-
-    mps_correlation_id = await ensure_mps_correlation_id(
-        ai_model_config=user_config,
-        workflow_run_id=workflow_run_id,
-        initial_context=merged_call_context_vars,
-    )
-    if mps_correlation_id:
-        merged_call_context_vars[MPS_CORRELATION_ID_CONTEXT_KEY] = mps_correlation_id
-
     # Detect realtime mode (speech-to-speech services like OpenAI Realtime, Gemini Live)
     is_realtime = user_config.is_realtime and user_config.realtime is not None
 
@@ -906,22 +890,8 @@ async def _run_pipeline_impl(
         # Realtime services don't implement run_inference, so create a
         # separate text LLM for variable extraction and other out-of-band
         # inference calls.
-        inference_llm = create_llm_service(
-            user_config,
-            correlation_id=mps_correlation_id,
-        )
-        # Extraction gets a separately tagged client only where it would be
-        # billed separately from the conversation.
-        variable_extraction_llm = (
-            create_llm_service(
-                user_config,
-                correlation_id=mps_correlation_id,
-                usage_context="variable_extraction",
-            )
-            if needs_extraction_llm
-            and user_config.llm.provider == ServiceProviders.DOGRAH.value
-            else inference_llm
-        )
+        inference_llm = create_llm_service(user_config)
+        variable_extraction_llm = inference_llm
         # llm_* refers to the side-channel text LLM (variable extraction,
         # voicemail detection); realtime_* is the speech-to-speech service.
         runtime_configuration = {
@@ -934,7 +904,6 @@ async def _run_pipeline_impl(
             user_config,
             audio_config,
             keyterms=keyterms,
-            correlation_id=mps_correlation_id,
         )
         llm = None
         inference_llm = None
@@ -992,17 +961,11 @@ async def _run_pipeline_impl(
     embeddings_endpoint = None
     embeddings_api_version = None
     if user_config and user_config.embeddings:
-        from api.services.configuration.ai_model_configuration import (
-            apply_managed_embeddings_base_url,
-        )
 
         embeddings_api_key = user_config.embeddings.api_key
         embeddings_model = user_config.embeddings.model
         embeddings_provider = getattr(user_config.embeddings, "provider", None)
-        embeddings_base_url = apply_managed_embeddings_base_url(
-            provider=embeddings_provider,
-            base_url=getattr(user_config.embeddings, "base_url", None),
-        )
+        embeddings_base_url = getattr(user_config.embeddings, "base_url", None)
         embeddings_endpoint = getattr(user_config.embeddings, "endpoint", None)
         embeddings_api_version = getattr(user_config.embeddings, "api_version", None)
 
@@ -1019,9 +982,7 @@ async def _run_pipeline_impl(
         logger.info("Disabling context_compaction_enabled for realtime workflow run")
         context_compaction_enabled = False
 
-    voice_tracker = mps_voice.VoiceTracker(user_config, mps_correlation_id)
     engine = PipecatEngine(
-        on_agent_configured=voice_tracker.update,
         llm=llm,
         inference_llm=inference_llm,
         variable_extraction_llm=variable_extraction_llm,
@@ -1077,7 +1038,6 @@ async def _run_pipeline_impl(
         start_node=start_node,
         context=context,
         user_config=user_config,
-        correlation_id=mps_correlation_id,
         get_parent_context=engine._get_otel_context,
     )
     user_mute_strategies = _create_user_mute_strategies(engine, answer_supervisor)
@@ -1330,7 +1290,6 @@ async def _run_pipeline_impl(
             callbacks_factory=_agent_generation_callbacks,
             fetch_recording_audio=fetch_audio,
             has_recordings=has_recordings,
-            mps_correlation_id=mps_correlation_id,
             on_agent_error=engine.handle_agent_error,
             use_draft=bool(workflow_run.extra.get("use_draft")),
             observers=[feedback_observer],
@@ -1431,8 +1390,7 @@ async def _run_pipeline_impl(
     register_audio_data_handler(audio_buffer, workflow_run_id, in_memory_audio_buffer)
 
     try:
-        with voice_tracker:
-            await run_worker_runner(worker_runner, task)
+        await run_worker_runner(worker_runner, task)
         logger.info(f"Task completed for run {workflow_run_id}")
     except asyncio.CancelledError:
         logger.warning("Received CancelledError in _run_pipeline")

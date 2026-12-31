@@ -920,40 +920,6 @@ def test_a_loaded_toolkit_keeps_its_instructions_when_history_is_summarised():
     assert f'<toolkit name="knowledge">\n{howto}' in summary
 
 
-def test_cache_markers_sit_on_the_stable_prefix_and_the_newest_request():
-    from api.services.workflow.builder_runtime.model import mark_cache_boundaries
-
-    wire = [
-        {"role": "system", "content": "prompt"},
-        {"role": "user", "content": "opening"},
-        {"role": "assistant", "content": "", "tool_calls": [{"id": "1"}]},
-        {"role": "tool", "content": "result", "tool_call_id": "1"},
-        {"role": "user", "content": "next request"},
-        {"role": "assistant", "content": "", "tool_calls": [{"id": "2"}]},
-        {"role": "tool", "content": "result", "tool_call_id": "2"},
-    ]
-    marked = mark_cache_boundaries(wire)
-    cached = [
-        index
-        for index, message in enumerate(marked)
-        if isinstance(message["content"], list)
-        and message["content"][-1].get("cache_control") == {"type": "ephemeral"}
-    ]
-    # The system prompt, the opening and the newest request: three of the
-    # provider's four breakpoints, and no tool message is rewritten.
-    assert cached == [0, 1, 4]
-    assert marked[1]["content"][0]["text"] == "opening"
-    assert marked[3]["content"] == "result"
-    # A first call has only the system prompt and the opening to mark.
-    first = mark_cache_boundaries(
-        [
-            {"role": "system", "content": "prompt"},
-            {"role": "user", "content": "opening"},
-        ]
-    )
-    assert all(isinstance(message["content"], list) for message in first)
-
-
 def test_text_cannot_close_the_tag_it_is_wrapped_in():
     from api.services.workflow.builder_runtime.prompt import opening_message
 

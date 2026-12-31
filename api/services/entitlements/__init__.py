@@ -79,6 +79,14 @@ class LicenseStatus:
         return frozenset()
 
 
+# Features a self-hosted installation has without a licence: with sign-up
+# closed, admins are the only way anyone gets access, so these cannot be sold
+# separately.
+SELF_HOSTED_FEATURES: frozenset[Feature] = frozenset(
+    {Feature.MEMBER_INVITES, Feature.ROLE_ASSIGNMENT}
+)
+
+
 def is_hosted() -> bool:
     return DEPLOYMENT_MODE != "oss"
 
@@ -96,7 +104,9 @@ async def enabled_features(organization_id: int | None = None) -> frozenset[Feat
     # for callers that already scope feature checks to their workspace.
     if is_hosted():
         return frozenset(Feature) if enterprise().cloud_build else frozenset()
-    return (await license_status()).enabled_features
+    # Giving people accounts and deciding what they may do is built into a
+    # self-hosted installation; only the other features need a licence.
+    return SELF_HOSTED_FEATURES | (await license_status()).enabled_features
 
 
 async def has_feature(organization_id: int | None, feature: Feature) -> bool:

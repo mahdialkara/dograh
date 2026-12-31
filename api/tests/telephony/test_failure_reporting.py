@@ -146,11 +146,10 @@ def test_unverified_webhook_is_not_customer_notification_eligible(error):
     assert failure.context["tenant_attribution_trusted"] is False
 
 
-@pytest.mark.parametrize(
-    "error", [TelephonyError.CONCURRENT_CALL_LIMIT, TelephonyError.QUOTA_EXCEEDED]
-)
-def test_post_verification_limits_are_customer_notification_eligible(error):
-    failure = failure_from_telephony_error(error, provider="plivo")
+def test_the_concurrency_limit_is_customer_notification_eligible():
+    failure = failure_from_telephony_error(
+        TelephonyError.CONCURRENT_CALL_LIMIT, provider="plivo"
+    )
 
     assert failure is not None
     assert failure.context["notification_eligible"] is True

@@ -602,10 +602,6 @@ def test_inbound_socket_creates_a_run_and_starts_the_pipeline():
             "api.services.telephony.inbound_call.prepare_workflow_run_inputs",
             AsyncMock(return_value=SimpleNamespace(definition_id=5, use_draft=False)),
         ),
-        patch(
-            "api.services.telephony.inbound_call.authorize_workflow_run_start",
-            AsyncMock(return_value=SimpleNamespace(has_quota=True)),
-        ),
         patch("api.services.pipecat.run_pipeline.run_pipeline_telephony", pipeline),
     ):
         db.list_active_telephony_configurations_by_provider = AsyncMock(

@@ -16,7 +16,6 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { MAX_UPLOAD_BYTES, uploadLimitLabel, uploadToStorage } from '@/lib/directUpload';
 import logger from '@/lib/logger';
 
-import ExternalProcessingNotice from './ExternalProcessingNotice';
 
 interface DocumentUploadProps {
   onUploadSuccess: () => void;
@@ -156,7 +155,6 @@ export default function DocumentUpload({ onUploadSuccess }: DocumentUploadProps)
   if (selectedFile && !uploading) {
     return (
       <div className="space-y-4">
-        <ExternalProcessingNotice />
         {/* Selected file info */}
         <div className="flex items-center gap-3 p-3 border rounded-lg bg-muted/30">
           <FileText className="w-8 h-8 text-cta-ink flex-shrink-0" />
@@ -218,7 +216,6 @@ export default function DocumentUpload({ onUploadSuccess }: DocumentUploadProps)
 
   return (
     <div className="space-y-4">
-      <ExternalProcessingNotice />
       <input
         ref={fileInputRef}
         type="file"

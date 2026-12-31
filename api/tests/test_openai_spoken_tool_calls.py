@@ -1,4 +1,4 @@
-"""Exercise recovery through Dograh's OpenAI-compatible provider path."""
+"""Exercise spoken-tool-call recovery through the OpenAI-compatible provider path."""
 
 import asyncio
 import json
@@ -30,7 +30,7 @@ from pipecat.processors.frame_processor import FrameDirection, FrameProcessorSet
 from pipecat.utils.asyncio.task_manager import TaskManager
 
 from api.services.pipecat.service_factory import (
-    DograhLLMService,
+    OpenAILLMService,
     MiniMaxLLMService,
     create_llm_service_from_provider,
 )
@@ -91,7 +91,7 @@ def install_stream(service, steps, finish="stop", *, paused=None):
 
 
 def instrument(service=None):
-    service = service or DograhLLMService(api_key="offline-key")
+    service = service or OpenAILLMService(api_key="offline-key")
     frames, calls = [], []
     service._setup = FrameProcessorSetup(
         clock=SystemClock(),
@@ -337,7 +337,7 @@ async def test_astra_unfinished_stream_discards_tools_and_reasoning(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("width", [1, 3, 1000])
-async def test_dograh_text_call_executes_once_without_speech(width):
+async def test_openai_text_call_executes_once_without_speech(width):
     service, frames, calls = instrument()
     text = "invoke:default_api:end_call{}"
     closed = install_stream(
@@ -459,7 +459,7 @@ async def test_stale_response_cannot_recover(change):
 @pytest.mark.parametrize(
     "provider, model",
     [
-        ("dograh", "default"),
+        ("openai", "gpt-4.1"),
         ("openai", "gpt-4o"),
         ("atlascloud", "offline"),
         ("hopper", "offline"),
@@ -568,14 +568,8 @@ async def test_interleaved_native_arguments_do_not_drop_calls_or_duplicate_recov
 
 
 @pytest.mark.asyncio
-async def test_dograh_request_metadata_and_usage_survive_recovery():
-    service, frames, calls = instrument(
-        DograhLLMService(
-            api_key="offline-key",
-            correlation_id="corr-123",
-            usage_context="voice-call",
-        )
-    )
+async def test_usage_survives_recovery_and_no_tracking_metadata_is_sent():
+    service, frames, calls = instrument(OpenAILLMService(api_key="offline-key"))
     usage_chunk = chunk(
         usage={"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}
     )
@@ -588,8 +582,8 @@ async def test_dograh_request_metadata_and_usage_survive_recovery():
     service.start_llm_usage_metrics = AsyncMock()
     await service._process_context(context())
     params = service._client.chat.completions.create.call_args.kwargs
-    assert params["metadata"]["correlation_id"] == "corr-123"
-    assert params["metadata"]["usage_context"] == "voice-call"
+    # A plain provider request: nothing about a billing correlation is attached.
+    assert "metadata" not in params
     service.start_llm_usage_metrics.assert_awaited_once()
     assert service.start_llm_usage_metrics.call_args.args[0].total_tokens == 15
     assert calls[0][0] == "end_call"
@@ -637,8 +631,8 @@ async def test_cancellation_closes_http_response_and_iterator():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("harness", [DograhLLMService], indirect=True)
-async def test_dograh_fallback_only_winner_executes_recovered_tool(harness):
+@pytest.mark.parametrize("harness", [OpenAILLMService], indirect=True)
+async def test_openai_fallback_only_winner_executes_recovered_tool(harness):
     saved = []
 
     async def save(params):
@@ -683,8 +677,8 @@ async def test_dograh_fallback_only_winner_executes_recovered_tool(harness):
         ),
     ],
 )
-async def test_dograh_tts_and_assistant_context(text, expected_speech, name, args):
-    service = DograhLLMService(api_key="offline-key")
+async def test_openai_tts_and_assistant_context(text, expected_speech, name, args):
+    service = OpenAILLMService(api_key="offline-key")
     ctx = context()
     called = asyncio.Event()
 

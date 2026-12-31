@@ -8,11 +8,11 @@ import { selectOptions } from "./test-helpers";
 import type { ModelConnectionCatalog, ProviderConnection } from "./types";
 
 vi.mock("@/client/sdk.gen", () => ({ createProviderConnection: vi.fn(), updateProviderConnection: vi.fn() }));
-const catalog: ModelConnectionCatalog = { services: { llm: { dograh: {
-    title: "Dograh", credential_fields: { api_key: { title: "API key", anyOf: [{ type: "string" }, { type: "array", items: { type: "string" } }] } },
+const catalog: ModelConnectionCatalog = { services: { llm: { sarvam: {
+    title: "Sarvam", credential_fields: { api_key: { title: "API key", anyOf: [{ type: "string" }, { type: "array", items: { type: "string" } }] } },
     credential_required: ["api_key"], connection_fields: {}, settings_schema: { properties: {} },
 } } } };
-const existing: ProviderConnection = { uuid: "connection-id", name: "Dograh production", provider: "dograh", connection_settings: {}, configured_credentials: ["api_key"], revision: 2, is_active: true };
+const existing: ProviderConnection = { uuid: "connection-id", name: "Sarvam production", provider: "sarvam", connection_settings: {}, configured_credentials: ["api_key"], revision: 2, is_active: true };
 function editor(connection = existing, onSaved = vi.fn()) {
     return render(<ConnectionEditor catalog={catalog} connection={connection} onSaved={onSaved} />);
 }
@@ -24,7 +24,7 @@ beforeEach(() => {
 
 describe("provider connection credentials", () => {
     it("offers one account provider when both standard and realtime models are available", () => {
-        const openai = { ...catalog.services.llm!.dograh, title: "OpenAI" };
+        const openai = { ...catalog.services.llm!.sarvam, title: "OpenAI" };
         const google = { ...openai, title: "Google" };
         const shared: ModelConnectionCatalog = { services: {
             llm: { openai, google },
@@ -40,17 +40,17 @@ describe("provider connection credentials", () => {
     it("preserves configured credentials without round-tripping masked or empty values", async () => {
         editor();
         expect(screen.getByText("Configured")).toBeDefined();
-        expect(screen.queryByLabelText("Service Key")).toBeNull();
-        fireEvent.change(screen.getByLabelText("Connection name"), { target: { value: "Dograh renamed" } });
+        expect(screen.queryByLabelText("API Key")).toBeNull();
+        fireEvent.change(screen.getByLabelText("Connection name"), { target: { value: "Sarvam renamed" } });
         fireEvent.click(screen.getByRole("button", { name: "Save Connection" }));
         await waitFor(() => expect(updateProviderConnection).toHaveBeenCalledOnce());
-        expect(vi.mocked(updateProviderConnection).mock.calls[0][0]).toMatchObject({ path: { connection_uuid: "connection-id" }, body: { name: "Dograh renamed", revision: 2, credentials: {} } });
+        expect(vi.mocked(updateProviderConnection).mock.calls[0][0]).toMatchObject({ path: { connection_uuid: "connection-id" }, body: { name: "Sarvam renamed", revision: 2, credentials: {} } });
     });
 
     it("sends only explicitly replaced credentials", async () => {
         editor();
         fireEvent.click(screen.getByRole("button", { name: "Replace" }));
-        fireEvent.change(screen.getByLabelText("Service Key"), { target: { value: "new-secret" } });
+        fireEvent.change(screen.getByLabelText("API Key"), { target: { value: "new-secret" } });
         fireEvent.click(screen.getByRole("button", { name: "Save Connection" }));
         await waitFor(() => expect(updateProviderConnection).toHaveBeenCalledOnce());
         expect(vi.mocked(updateProviderConnection).mock.calls[0][0]?.body?.credentials).toEqual({ api_key: "new-secret" });
@@ -59,7 +59,7 @@ describe("provider connection credentials", () => {
     it("discarding a replacement omits the credential update", async () => {
         editor();
         fireEvent.click(screen.getByRole("button", { name: "Replace" }));
-        fireEvent.change(screen.getByLabelText("Service Key"), { target: { value: "discarded" } });
+        fireEvent.change(screen.getByLabelText("API Key"), { target: { value: "discarded" } });
         fireEvent.click(screen.getByRole("button", { name: "Keep existing credential" }));
         fireEvent.click(screen.getByRole("button", { name: "Save Connection" }));
         await waitFor(() => expect(updateProviderConnection).toHaveBeenCalledOnce());
@@ -69,14 +69,14 @@ describe("provider connection credentials", () => {
     it("adds and removes individual service key inputs and saves a credential pool", async () => {
         editor();
         fireEvent.click(screen.getByRole("button", { name: "Replace" }));
-        fireEvent.change(screen.getByLabelText("Service Key"), { target: { value: "first-secret" } });
-        fireEvent.click(screen.getByRole("button", { name: "Add Service Key" }));
-        fireEvent.change(screen.getByLabelText("Service Key 2"), { target: { value: "second-secret" } });
-        fireEvent.click(screen.getByRole("button", { name: "Add Service Key" }));
-        fireEvent.change(screen.getByLabelText("Service Key 3"), { target: { value: "remove-this" } });
-        fireEvent.click(screen.getByRole("button", { name: "Remove Service Key 3" }));
+        fireEvent.change(screen.getByLabelText("API Key"), { target: { value: "first-secret" } });
+        fireEvent.click(screen.getByRole("button", { name: "Add API Key" }));
+        fireEvent.change(screen.getByLabelText("API Key 2"), { target: { value: "second-secret" } });
+        fireEvent.click(screen.getByRole("button", { name: "Add API Key" }));
+        fireEvent.change(screen.getByLabelText("API Key 3"), { target: { value: "remove-this" } });
+        fireEvent.click(screen.getByRole("button", { name: "Remove API Key 3" }));
         expect(screen.queryByPlaceholderText("One key per line")).toBeNull();
-        expect(screen.getByLabelText("Service Key 2").getAttribute("type")).toBe("password");
+        expect(screen.getByLabelText("API Key 2").getAttribute("type")).toBe("password");
         fireEvent.click(screen.getByRole("button", { name: "Save Connection" }));
         await waitFor(() => expect(updateProviderConnection).toHaveBeenCalledOnce());
         expect(vi.mocked(updateProviderConnection).mock.calls[0][0]?.body?.credentials).toEqual({ api_key: ["first-secret", "second-secret"] });

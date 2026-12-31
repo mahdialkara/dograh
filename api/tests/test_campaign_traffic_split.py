@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from pydantic import ValidationError
 
-from api.routes.campaign import CreateCampaignRequest, _authorize_campaign_variants
+from api.routes.campaign import CreateCampaignRequest
 from api.schemas.campaign import TrafficSplitRequest
 from api.services.campaign.source_sync import ValidationResult
 from api.services.campaign.traffic_split import (
@@ -174,40 +174,3 @@ async def test_dispatch_uses_selected_agent_version_and_attribution(setup_call):
     assert dial["workflow_id"] == 999
     assert "workflow_id=999" in dial["webhook_url"]
 
-
-@pytest.mark.asyncio
-async def test_campaign_preflight_checks_each_resolved_version():
-    split = build_split(
-        TrafficSplitRequest(
-            variants=[
-                {"workflow_id": 1, "workflow_definition_id": 8, "weight": 50},
-                {"workflow_id": 1, "weight": 50},
-            ]
-        )
-    )
-    workflow = SimpleNamespace(
-        id=1,
-        organization_id=2,
-        released_definition=SimpleNamespace(id=9, status="published"),
-    )
-    db = SimpleNamespace(
-        get_workflow=AsyncMock(return_value=workflow),
-        get_workflow_definition=AsyncMock(
-            return_value=SimpleNamespace(id=8, status="archived")
-        ),
-    )
-    authorize = AsyncMock(return_value=SimpleNamespace(has_quota=True))
-    with (
-        patch("api.routes.campaign.db_client", db),
-        patch("api.routes.campaign.authorize_workflow_run_start", authorize),
-    ):
-        await _authorize_campaign_variants(
-            SimpleNamespace(
-                organization_id=2, orchestrator_metadata={"traffic_split": split}
-            ),
-            SimpleNamespace(selected_organization_id=2),
-        )
-    assert {call.kwargs["definition_id"] for call in authorize.await_args_list} == {
-        8,
-        9,
-    }

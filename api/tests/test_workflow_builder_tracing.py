@@ -391,13 +391,19 @@ async def test_token_usage_and_tool_errors_are_separate_trace_fields(
         "builder_model_target",
         AsyncMock(
             return_value=adapter.BuilderModelTarget(
-                service_key="key", own_model=None
+                own_model=adapter.OwnModelTarget(
+                    provider="openai",
+                    model="gpt-4.1",
+                    base_url="https://api.openai.com/v1",
+                    api_key="key",
+                    temperature=None,
+                )
             )
         ),
     )
     monkeypatch.setattr(
-        adapter.mps_service_key_client,
-        "create_agent_builder_completion",
+        adapter,
+        "_own_model_completion",
         AsyncMock(
             side_effect=[
                 completion(

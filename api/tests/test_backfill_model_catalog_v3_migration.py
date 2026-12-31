@@ -120,6 +120,10 @@ def _assert_valid_for_registry(spec, connections):
         if selection is None:
             continue
         provider = connections[selection["provider_connection_uuid"]]["provider"]
+        if provider not in REGISTRY[ServiceType[role.upper()]]:
+            # The migration also converts Dograh-managed sections, a provider
+            # the catalogue no longer defines; only the spec has to parse.
+            continue
         schema = REGISTRY[ServiceType[role.upper()]][provider]
         allowed = schema.model_fields.keys() - CREDENTIAL_FIELDS - CONNECTION_FIELDS
         assert set(selection["settings"]) <= allowed, (role, provider, selection)

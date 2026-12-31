@@ -129,8 +129,7 @@ async def test_expired_browser_session_does_not_send_a_failure_webhook(stale):
     stale.enqueue.assert_not_awaited()
     stale.provider.call_has_ended.assert_not_awaited()
 
-
-async def test_lost_enqueue_is_recovered_without_billing_or_extraction(
+async def test_lost_enqueue_is_recovered_without_extraction(
     stale, monkeypatch
 ):
     from api.tasks import workflow_completion
@@ -150,7 +149,6 @@ async def test_lost_enqueue_is_recovered_without_billing_or_extraction(
     for method in (
         "run_integrations_post_workflow_run",
         "run_final_extraction",
-        "report_completed_workflow_run_platform_usage",
         "sync_external_pbx_call_record",
     ):
         monkeypatch.setattr(workflow_completion, method, AsyncMock())
@@ -163,9 +161,9 @@ async def test_lost_enqueue_is_recovered_without_billing_or_extraction(
         run.workflow_id, run.gathered_context["mapped_call_disposition"]
     )
     workflow_completion.run_final_extraction.assert_not_awaited()
-    workflow_completion.report_completed_workflow_run_platform_usage.assert_not_awaited()
     workflow_completion.sync_external_pbx_call_record.assert_not_awaited()
     assert stale.run not in await stale.client.get_overdue_workflow_completions()
+
 
 
 async def test_running_browser_with_expired_worker_lease_notifies_once(stale):

@@ -40,7 +40,6 @@ from api.services.workflow.embed_session_service import (
     EmbedSessionNotFoundError,
     EmbedSessionValidationError,
     EmbedTokenNotFoundError,
-    authorize_embed_workflow_run_start,
     require_embed_creator,
     resolve_embed_session,
     validate_embed_origin,
@@ -415,22 +414,12 @@ async def _initialize_embed_session(
         logger.error(f"Failed to initialize embed session: {e}")
         raise HTTPException(status_code=500, detail="Failed to create session")
 
-    # Seed the greeting turn after quota authorization. The streaming endpoint
-    # delivers speech as it arrives; the JSON endpoint awaits the full turn.
-    # Voice runs are quota-checked later on the signaling WebSocket.
+    # Seed the greeting turn. The streaming endpoint delivers speech as it
+    # arrives; the JSON endpoint awaits the full turn.
     chat_session = None
     if is_chat:
         set_current_run_id(workflow_run.id)
         async with guard_chat_start(workflow_run.id, embed_token.organization_id):
-            quota_result = await authorize_embed_workflow_run_start(
-                embed_token=embed_token,
-                workflow_run_id=workflow_run.id,
-            )
-            if not quota_result.has_quota:
-                raise HTTPException(
-                    status_code=getattr(quota_result, "status_code", 402),
-                    detail="The agent is unavailable right now",
-                )
             try:
                 text_session = await start_embed_text_chat(
                     workflow_id=embed_token.workflow_id,

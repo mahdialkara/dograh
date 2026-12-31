@@ -57,7 +57,6 @@ from api.services.configuration.masking import (
 )
 from api.services.content_access import record_access, record_runs
 from api.services.direct_uploads import create_upload_form
-from api.services.mps_service_key_client import mps_service_key_client
 from api.services.posthog_tenant import capture_tenant_event
 from api.services.reports import generate_workflow_report_csv
 from api.services.storage import storage_fs
@@ -444,12 +443,6 @@ class CreateWorkflowRunResponse(BaseModel):
     initial_context: dict | None = None
 
 
-class CreateWorkflowTemplateRequest(BaseModel):
-    call_type: Literal[CallType.INBOUND.value, CallType.OUTBOUND.value]
-    use_case: str
-    activity_description: str
-
-
 @router.post("/layout", response_model=WorkflowLayoutResponse)
 async def layout_workflow(
     payload: WorkflowLayoutRequest,
@@ -631,140 +624,6 @@ async def create_workflow(
             workflow.workflow_configurations
         ),
     }
-
-
-@router.post("/create/template")
-async def create_workflow_from_template(
-    request: CreateWorkflowTemplateRequest,
-    user: UserModel = Depends(require(Perm.WORKFLOWS_WRITE)),
-) -> WorkflowResponse:
-    """
-    Create a new workflow from a natural language template request.
-
-    This endpoint:
-    1. Uses mps_service_key_client to call MPS workflow API
-    2. Passes organization ID (authenticated mode) or created_by (OSS mode)
-    3. Creates the workflow in the database
-
-    Args:
-        request: The template creation request with call_type, use_case, and activity_description
-        user: The authenticated user
-
-    Returns:
-        The created workflow
-
-    Raises:
-        HTTPException: If MPS API call fails
-    """
-    await account_policy.consume(
-        "workflow.create", user.selected_organization_id, user=user
-    )
-    try:
-        # Call MPS API to generate workflow using the client
-        if DEPLOYMENT_MODE == "oss":
-            workflow_data = await mps_service_key_client.call_workflow_api(
-                call_type=request.call_type.upper(),
-                use_case=request.use_case,
-                activity_description=request.activity_description,
-                organization_id=user.selected_organization_id,
-                created_by=str(user.provider_id),
-            )
-        else:
-            if not user.selected_organization_id:
-                raise HTTPException(status_code=400, detail="No organization selected")
-
-            workflow_data = await mps_service_key_client.call_workflow_api(
-                call_type=request.call_type.upper(),
-                use_case=request.use_case,
-                activity_description=request.activity_description,
-                organization_id=user.selected_organization_id,
-            )
-
-        # Create the workflow in our database
-        # Regenerate trigger UUIDs to avoid conflicts with existing triggers
-        workflow_def = regenerate_trigger_uuids(
-            workflow_data.get("workflow_definition", {})
-        )
-
-        destination_errors = await validate_workflow_destinations(workflow_def)
-        if destination_errors:
-            raise _validation_errors_http_exception(destination_errors)
-        trigger_paths = extract_trigger_paths(workflow_def) if workflow_def else []
-        if trigger_paths:
-            try:
-                await db_client.assert_trigger_paths_available(
-                    trigger_paths=trigger_paths,
-                )
-            except TriggerPathConflictError as e:
-                raise HTTPException(status_code=409, detail=str(e))
-
-        workflow = await db_client.create_workflow(
-            name=workflow_data.get("name", f"{request.use_case} - {request.call_type}"),
-            workflow_definition=workflow_def,
-            user_id=user.id,
-            organization_id=user.selected_organization_id,
-            created_via="template",
-        )
-
-        await capture_tenant_event(
-            distinct_id=str(user.provider_id),
-            event=PostHogEvent.WORKFLOW_CREATED,
-            organization_id=user.selected_organization_id,
-            properties={
-                "workflow_uuid": workflow.workflow_uuid,
-                "workflow_name": workflow.name,
-                "source": "template",
-                "call_type": request.call_type,
-                "use_case": request.use_case,
-            },
-        )
-
-        if trigger_paths:
-            await db_client.sync_triggers_for_workflow(
-                workflow_id=workflow.id,
-                organization_id=user.selected_organization_id,
-                trigger_paths=trigger_paths,
-            )
-
-        return {
-            "id": workflow.id,
-            "name": workflow.name,
-            "status": workflow.status,
-            "created_at": workflow.created_at,
-            "workflow_definition": mask_workflow_definition(workflow_def),
-            "current_definition_id": workflow.current_definition_id,
-            "template_context_variables": workflow.template_context_variables,
-            "call_disposition_codes": workflow.call_disposition_codes,
-            "workflow_configurations": mask_workflow_configurations(
-                workflow.workflow_configurations
-            ),
-        }
-
-    except HTTPException:
-        raise
-    except RequestError as e:
-        logger.error(f"MPS API connection error: {e}")
-        raise HTTPException(
-            status_code=503,
-            detail=(
-                "Building a workflow from a use-case description requires the Dograh "
-                "cloud service (Model Proxy Service), which could not be reached. "
-                "Please check your network connectivity and the MPS_API_URL "
-                "configuration, or build the workflow manually or with the Dograh SDK."
-            ),
-        )
-    except HTTPStatusError as e:
-        logger.error(f"MPS API error: {e}")
-        raise HTTPException(
-            status_code=e.response.status_code if hasattr(e, "response") else 500,
-            detail=str(e),
-        )
-    except Exception as e:
-        logger.error(f"Unexpected error creating workflow from template: {e}")
-        raise HTTPException(
-            status_code=500,
-            detail=f"An unexpected error occurred: {e!s}",
-        )
 
 
 class WorkflowSummaryResponse(BaseModel):

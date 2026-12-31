@@ -12,7 +12,6 @@ from loguru import logger
 from starlette.responses import HTMLResponse
 
 from api.services.telephony.call_transfer_manager import get_call_transfer_manager
-from api.services.telephony.providers.plivo.billing import notify_managed_call
 from api.services.telephony.status_processor import (
     StatusCallbackRequest,
     _process_status_update,
@@ -90,21 +89,6 @@ async def _handle_plivo_status_callback(
         matches = await _matches_plivo_call(webhook, callback_data)
     if not matches:
         return {"status": "ignored", "reason": "workflow_run_not_found"}
-
-    # Inbound streams also post start events to the hangup URL.
-    event = str(callback_data.get("Event", "")).lower()
-    if hangup and (
-        event in {"stopstream", "stopped", "failed", "hangup"}
-        or callback_data.get("HangupCause")
-        or str(callback_data.get("CallStatus", "")).lower()
-        in {"completed", "busy", "no-answer", "failed", "cancel", "canceled", "timeout"}
-    ):
-        await notify_managed_call(
-            provider,
-            webhook.run.workflow.organization_id,
-            callback_data.get("CallUUID"),
-            workflow_run_id,
-        )
 
     status_update = StatusCallbackRequest(
         call_id=parsed_data["call_id"],
@@ -301,7 +285,7 @@ async def handle_plivo_transfer_result(
         return {"status": "error", "reason": "invalid_run"}
     workflow_run, provider = webhook
     organization_id = workflow_run.workflow.organization_id
-    if not transfer_context and not provider.is_managed:
+    if not transfer_context:
         return {"status": "error", "reason": "invalid_transfer_id"}
 
     is_valid = await provider.verify_inbound_signature(
@@ -314,23 +298,6 @@ async def handle_plivo_transfer_result(
     if not hangup_cause:
         return {"status": "pending"}
 
-    await notify_managed_call(
-        provider,
-        organization_id,
-        destination_call_uuid,
-        workflow_run_id,
-    )
-
-    if not transfer_context:
-        # The transfer flow has ended. Only settle, never republish events.
-        if hangup_cause == "NORMAL_CLEARING":
-            await notify_managed_call(
-                provider,
-                organization_id,
-                (workflow_run.gathered_context or {}).get("call_id"),
-                workflow_run_id,
-            )
-        return {"status": "success"}
 
     original_call_uuid = transfer_context.original_call_sid
     conference_name = transfer_context.conference_name
@@ -347,13 +314,6 @@ async def handle_plivo_transfer_result(
             message="The transfer call encountered a busy signal.",
         )
     elif hangup_cause == "NORMAL_CLEARING":
-        # An inbound stream can stop long before the conference ends.
-        await notify_managed_call(
-            provider,
-            organization_id,
-            original_call_uuid,
-            workflow_run_id,
-        )
         # Call answered and then the conference was exited (both legs done)
         # Pipeline already torn down — nothing to do
         await call_transfer_manager.remove_transfer_context(transfer_id)

@@ -15,7 +15,6 @@ from sqlalchemy.future import select
 
 from api.db.base_client import BaseDBClient
 from api.db.models import (
-    OPEN_NUMBER_RENTALS,
     OrganizationModel,
     TelephonyConfigurationModel,
     TelephonyPhoneNumberModel,
@@ -27,17 +26,6 @@ from api.utils.telephony_address import normalize_telephony_address
 # ``telephony_phone_numbers.extra_metadata``. Everything else in that column is
 # the operator's, and a provider refresh only ever replaces this one key.
 PROVIDER_METADATA_KEY = "provider"
-
-
-def has_open_rentals(organization_id, config_id=None):
-    """A reservation blocks deletion even before MPS assigns a rental ID."""
-    phone = TelephonyPhoneNumberModel
-    query = select(phone.id).where(
-        phone.organization_id == organization_id, text(OPEN_NUMBER_RENTALS)
-    )
-    if config_id is not None:
-        query = query.where(phone.telephony_configuration_id == config_id)
-    return query.exists()
 
 
 class TelephonyPhoneNumberConflictError(Exception):
@@ -499,13 +487,8 @@ class TelephonyPhoneNumberClient(BaseDBClient):
                 row.telephony_trunk_id = telephony_trunk_id
             elif clear_trunk:
                 row.telephony_trunk_id = None
-            rental = ((row.extra_metadata or {}).get(PROVIDER_METADATA_KEY) or {}).get(
-                "rental"
-            ) or {}
             if is_active is not None:
-                row.is_active = is_active and (
-                    not rental or rental.get("status") == "active"
-                )
+                row.is_active = is_active
             if country_code is not None:
                 row.country_code = country_code
             if extra_metadata is not None:
@@ -552,9 +535,6 @@ class TelephonyPhoneNumberClient(BaseDBClient):
 
             changed = False
             current = dict(row.extra_metadata or {})
-            rental = (current.get(PROVIDER_METADATA_KEY) or {}).get("rental")
-            if rental:
-                provider_metadata = {**provider_metadata, "rental": rental}
             if current.get(PROVIDER_METADATA_KEY) != provider_metadata:
                 current[PROVIDER_METADATA_KEY] = dict(provider_metadata)
                 row.extra_metadata = current
@@ -625,254 +605,3 @@ class TelephonyPhoneNumberClient(BaseDBClient):
             )
             .values(is_default_caller_id=False)
         )
-
-    async def reserve_number_purchase(
-        self,
-        organization_id: int,
-        config_id: int,
-        number: str,
-        idempotency_key: str,
-        label: str | None,
-        *,
-        allow_new: bool,
-    ) -> TelephonyPhoneNumberModel | None:
-        """Reserve the address before paying, serializing with both parent deletes.
-
-        Commit before making any network request. The inactive row survives a
-        lost response and the org/address constraint also blocks manual imports.
-        """
-        async with self.async_session() as session:
-            parent = await session.scalar(
-                select(TelephonyConfigurationModel)
-                .join(
-                    OrganizationModel,
-                    OrganizationModel.id == TelephonyConfigurationModel.organization_id,
-                )
-                .where(
-                    OrganizationModel.id == organization_id,
-                    OrganizationModel.deleted_at.is_(None),
-                    TelephonyConfigurationModel.id == config_id,
-                    TelephonyConfigurationModel.credentials["managed_by"].as_string()
-                    == "dograh-mps",
-                )
-                .with_for_update()
-            )
-            if parent is None:
-                return None
-            existing = await session.scalar(
-                select(TelephonyPhoneNumberModel)
-                .where(
-                    TelephonyPhoneNumberModel.organization_id == organization_id,
-                    TelephonyPhoneNumberModel.address_normalized == number,
-                )
-                .with_for_update()
-            )
-            if existing is not None:
-                pending = (
-                    existing.extra_metadata.get(PROVIDER_METADATA_KEY) or {}
-                ).get("rental") or {}
-                if (
-                    existing.telephony_configuration_id == config_id
-                    and pending.get("idempotency_key") == idempotency_key
-                    and not pending.get("rental_id")
-                ):
-                    # Refresh the window under the same lock used by cleanup.
-                    # A sweep already in flight cannot discard a fresh retry.
-                    existing.updated_at = datetime.now(UTC)
-                    await session.commit()
-                    await session.refresh(existing)
-                return existing
-            if not allow_new or parent.inactive:
-                return None
-
-            row = TelephonyPhoneNumberModel(
-                organization_id=organization_id,
-                telephony_configuration_id=config_id,
-                address=number,
-                address_normalized=number,
-                address_type="pstn",
-                label=label,
-                is_active=False,
-                extra_metadata={
-                    PROVIDER_METADATA_KEY: {
-                        "rental": {
-                            "status": "purchasing",
-                            "idempotency_key": idempotency_key,
-                        }
-                    }
-                },
-            )
-            session.add(row)
-            try:
-                await session.commit()
-            except IntegrityError as exc:
-                await session.rollback()
-                raise TelephonyPhoneNumberConflictError(str(exc)) from exc
-            await session.refresh(row)
-            return row
-
-    async def discard_number_reservation(
-        self,
-        organization_id: int,
-        row_id: int,
-        idempotency_key: str,
-    ) -> None:
-        """A definite refusal can only remove the same, still unconfirmed attempt."""
-        async with self.async_session() as session:
-            row = await session.get(
-                TelephonyPhoneNumberModel, row_id, with_for_update=True
-            )
-            if row is None or row.organization_id != organization_id:
-                return
-            rental = (row.extra_metadata.get(PROVIDER_METADATA_KEY) or {}).get(
-                "rental"
-            ) or {}
-            if rental.get("idempotency_key") == idempotency_key and not rental.get(
-                "rental_id"
-            ):
-                await session.delete(row)
-                await session.commit()
-
-    async def clear_stale_number_reservations(
-        self,
-        config_id: int,
-        organization_id: int,
-        *,
-        before: datetime,
-        live_numbers: set[str],
-    ) -> None:
-        """Only after a complete MPS listing, discard old, unmatched attempts."""
-        phone = TelephonyPhoneNumberModel
-        rental = phone.extra_metadata[PROVIDER_METADATA_KEY]["rental"]
-        async with self.async_session() as session:
-            await session.execute(
-                delete(phone).where(
-                    phone.organization_id == organization_id,
-                    phone.telephony_configuration_id == config_id,
-                    phone.updated_at < before,
-                    phone.address_normalized.not_in(live_numbers),
-                    rental["idempotency_key"].as_string().is_not(None),
-                    rental["rental_id"].as_string().is_(None),
-                    rental["status"].as_string() == "purchasing",
-                )
-            )
-            await session.commit()
-
-    async def managed_rental_configurations(self, after_id=0):
-        """Only poll live organizations with local rentals to reconcile."""
-        # Managed accounts are provisioned for every workspace. Start with the
-        # far smaller set of configurations with an outstanding rental instead.
-        phone = TelephonyPhoneNumberModel
-        config = TelephonyConfigurationModel
-        rentals = (
-            select(phone.telephony_configuration_id, phone.organization_id)
-            .where(
-                phone.telephony_configuration_id > after_id, text(OPEN_NUMBER_RENTALS)
-            )
-            .distinct()
-            .subquery()
-        )
-        # Filter credentials only for each matching primary key. Without the
-        # lateral limit PostgreSQL can parse credentials for every workspace.
-        managed = (
-            select(config.id, config.provider, config.organization_id)
-            .where(
-                config.id == rentals.c.telephony_configuration_id,
-                config.organization_id == rentals.c.organization_id,
-                text(
-                    r"(replace(credentials::text, '\u0000', '\ufffd')::json ->> 'managed_by') = 'dograh-mps'"
-                ),
-            )
-            .limit(1)
-            .lateral()
-        )
-        async with self.async_session() as session:
-            result = await session.execute(
-                select(managed)
-                .select_from(rentals.join(managed, true()))
-                .where(rentals.c.organization_id.in_(OrganizationModel.active_ids()))
-                .order_by(rentals.c.telephony_configuration_id)
-                .limit(100)
-            )
-            return result.all()
-
-    async def apply_rental_snapshot(
-        self,
-        config_id,
-        organization_id,
-        rental,
-        *,
-        reservation_id=None,
-        observed_at=None,
-    ) -> TelephonyPhoneNumberModel | None:
-        """Bind a purchase response or reconcile the matching rental under lock.
-
-        MPS lists historical rentals too. A poll may recover a lost response by
-        address only for a currently active rental and a reservation that was
-        already present when the poll began. Once bound, only the ID matches.
-        """
-        phone = TelephonyPhoneNumberModel
-        stored = phone.extra_metadata[PROVIDER_METADATA_KEY]["rental"]
-        match = stored["rental_id"].as_string() == rental["rental_id"]
-        if reservation_id is not None:
-            match = and_(
-                phone.id == reservation_id,
-                or_(match, stored["rental_id"].as_string().is_(None)),
-            )
-        elif observed_at is not None and rental["status"] == "active":
-            match = or_(
-                match,
-                and_(
-                    phone.created_at <= observed_at,
-                    phone.address_normalized == rental["number"],
-                    stored["rental_id"].as_string().is_(None),
-                    stored["idempotency_key"].as_string().is_not(None),
-                ),
-            )
-        async with self.async_session() as session:
-            row = await session.scalar(
-                select(phone)
-                .where(
-                    phone.telephony_configuration_id == config_id,
-                    phone.organization_id == organization_id,
-                    match,
-                )
-                .with_for_update()
-            )
-            if row is None:
-                return None
-            metadata = dict(row.extra_metadata or {})
-            provider = dict(metadata.get(PROVIDER_METADATA_KEY) or {})
-            previous = provider.get("rental") or {}
-            status = rental["status"]
-            if (
-                previous.get("status") in ("released", "failed")
-                or previous.get("status") == "releasing"
-                and status in ("active", "purchasing")
-                or previous.get("status") == "active"
-                and status == "purchasing"
-            ):
-                return row
-            provider["rental"] = {
-                key: rental.get(key)
-                for key in (
-                    "rental_id",
-                    "status",
-                    "monthly_price_credits",
-                    "current_period_start",
-                    "current_period_end",
-                )
-            }
-            metadata[PROVIDER_METADATA_KEY] = provider
-            row.extra_metadata = metadata
-            if status != "active":
-                row.is_active = False
-                row.is_default_caller_id = False
-            elif previous.get("status") == "purchasing":
-                # Preserve operator-disabled numbers on subsequent renewals.
-                row.is_active = True
-            if not previous.get("rental_id"):
-                row.country_code = rental.get("country_iso")
-            await session.commit()
-            await session.refresh(row)
-            return row

@@ -15,7 +15,6 @@ from api.services.call_concurrency import (
 from api.services.telephony import registry as telephony_registry
 from api.services.telephony.inbound_call import (
     InboundCall,
-    InboundQuotaExceeded,
     admit_inbound_call,
 )
 
@@ -92,7 +91,7 @@ async def agent_stream_websocket(
         await call_concurrency.unregister_active_call(run.id)
     except CallConcurrencyLimitError:
         await websocket.close(code=1008, reason="Concurrent call limit reached")
-    except (DuplicateInboundCall, InboundQuotaExceeded) as exc:
+    except DuplicateInboundCall as exc:
         await websocket.close(code=1008, reason=str(exc) or "Call already handled")
     except WebSocketDisconnect:
         return

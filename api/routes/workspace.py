@@ -7,10 +7,14 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from api.db.models import UserModel
 from api.schemas.membership import (
     AccessContextResponse,
+    CreatedMemberResponse,
+    CreateMemberRequest,
     DeleteWorkspaceRequest,
     MembersResponse,
+    ResetMemberPasswordRequest,
     RoleInfo,
     SwitchWorkspaceRequest,
+    UpdateMemberRoleRequest,
     UpdateWorkspaceRequest,
     WorkspaceProfileResponse,
     WorkspaceSummary,
@@ -97,6 +101,62 @@ async def delete_workspace(
 )
 async def list_members(context: AuthContext = Depends(get_auth_context)):
     return MembersResponse(members=await service.list_members(context))
+
+
+@router.post(
+    "/organizations/members",
+    response_model=CreatedMemberResponse,
+    status_code=201,
+    dependencies=[Depends(require(Perm.MEMBERS_MANAGE))],
+)
+async def create_member(
+    request: CreateMemberRequest, context: AuthContext = Depends(get_auth_context)
+):
+    """Give someone access to this workspace.
+
+    Creates a new account (email, name and password) or adds an email that
+    already has one. Self-hosted installations only, where this app owns
+    sign-in.
+    """
+    return await service.create_local_member(
+        context,
+        email=request.email,
+        name=request.name,
+        password=request.password,
+        role=request.role,
+    )
+
+
+@router.patch(
+    "/organizations/members/{user_id}",
+    status_code=204,
+    dependencies=[Depends(require(Perm.MEMBERS_MANAGE))],
+)
+async def change_member_role(
+    user_id: int,
+    request: UpdateMemberRoleRequest,
+    context: AuthContext = Depends(get_auth_context),
+):
+    """Change what a member may do in this workspace."""
+    await service.change_member_role(
+        context, user_id, service.parse_assignable_role(request.role)
+    )
+    return Response(status_code=204)
+
+
+@router.put(
+    "/organizations/members/{user_id}/password",
+    status_code=204,
+    dependencies=[Depends(require(Perm.MEMBERS_MANAGE))],
+)
+async def reset_member_password(
+    user_id: int,
+    request: ResetMemberPasswordRequest,
+    context: AuthContext = Depends(get_auth_context),
+):
+    """Set a member's password and sign out their sessions."""
+    await service.reset_member_password(context, user_id, request.password)
+    return Response(status_code=204)
 
 
 @router.delete(

@@ -79,8 +79,6 @@ from api.tasks.campaign_tasks import (
     sync_campaign_source,
 )
 from api.tasks.knowledge_base_processing import process_knowledge_base_document
-from api.tasks.managed_calls import RETRY_DELAYS, settle_managed_call
-from api.tasks.managed_rentals import sync_managed_rentals
 from api.tasks.run_integrations import run_integrations_post_workflow_run
 from api.tasks.text_chat_completion import finalize_completed_text_chat
 from api.tasks.text_chat_inactivity import (
@@ -188,14 +186,6 @@ class WorkerSettings:
     on_startup = startup
     on_shutdown = shutdown
     functions = [
-        func(
-            settle_managed_call,
-            max_tries=len(RETRY_DELAYS) + 1,
-            timeout=60,
-            # Deduplicate in-flight jobs only. A later callback may recover
-            # a failed attempt. MPS deduplicates debits by carrier call ID.
-            keep_result=0,
-        ),
         func(process_builder_run, timeout=900),
         run_integrations_post_workflow_run,
         func(process_workflow_completion, timeout=300),
@@ -211,7 +201,6 @@ class WorkerSettings:
         finalize_completed_text_chat,
     ]
     cron_jobs = [
-        cron(sync_managed_rentals, minute=set(range(0, 60, 5)), second=45, timeout=240),
         cron(sweep_builder_runs, minute=set(range(60)), second=45, run_at_startup=True),
         cron(sweep_builder_checkpoints, hour=3, minute=20),
         cron(

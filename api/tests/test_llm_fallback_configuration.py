@@ -164,20 +164,6 @@ def test_no_rules_returns_ordinary_service():
     assert constructor.call_args.kwargs["enable_direct_mode"] is False
 
 
-def test_effective_configuration_rejects_dograh_primary_fallbacks():
-    config = configuration(error_target={"provider": "openai", "api_key": "backup"})
-    payload = config.model_dump(exclude_computed_fields=True)
-    payload["llm"] = {"provider": "dograh", "api_key": "primary"}
-    with pytest.raises(ValidationError, match="non-Dograh primary LLM"):
-        EffectiveAIModelConfiguration.model_validate(payload)
-
-
-@pytest.mark.parametrize("trigger", ["slow_target", "error_target"])
-def test_effective_configuration_rejects_dograh_fallback_targets(trigger):
-    with pytest.raises(ValidationError, match="cannot be a fallback target"):
-        configuration(**{trigger: {"provider": "dograh", "api_key": "managed"}})
-
-
 def test_realtime_retains_fallbacks_for_its_separate_text_llm():
     config = configuration(error_target={"provider": "openai", "api_key": "backup"})
     payload = config.model_dump(exclude_computed_fields=True)

@@ -327,14 +327,12 @@ async def test_saved_detector_settings_build_a_private_classifier_with_saved_ins
         start_node=None,
         context=context,
         user_config=user_config,
-        correlation_id="test-run",
     )
     try:
         assert supervisor.llm_gate().closed
         if use_workflow_llm:
             workflow_factory.assert_called_once_with(
                 user_config,
-                correlation_id="test-run",
                 usage_context="voicemail_detection",
             )
             provider_factory.assert_not_called()
@@ -387,7 +385,6 @@ async def test_a_workflow_without_saved_instructions_uses_the_built_in_prompt(
         start_node=None,
         context=LLMContext(),
         user_config=object(),
-        correlation_id="test-run",
     )
     try:
         await supervisor._classify_turn("An ambiguous machine answer", 0)
@@ -418,7 +415,6 @@ def test_unsupported_or_disabled_calls_do_not_create_a_classifier(
         start_node=None,
         context=LLMContext(),
         user_config=None,
-        correlation_id=None,
     )
     if realtime:
         assert supervisor is None

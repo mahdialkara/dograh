@@ -27,8 +27,6 @@ from api.services.telephony.base import (
     attempt_callback_url,
     placement_payload,
 )
-from api.services.telephony.providers.plivo.billing import notify_managed_call
-from api.services.telephony.registry import MANAGED_BY
 from api.utils.common import get_backend_endpoints
 from api.utils.telephony_address import normalize_telephony_address
 
@@ -46,7 +44,6 @@ class PlivoProvider(TelephonyProvider):
     WEBHOOK_ENDPOINT = "plivo-xml"
 
     def __init__(self, config: Dict[str, Any]):
-        self.is_managed = config.get("managed_by") == MANAGED_BY
         self.auth_id = config.get("auth_id")
         self.auth_token = config.get("auth_token")
         self.application_id = config.get("application_id")
@@ -366,7 +363,6 @@ class PlivoProvider(TelephonyProvider):
         if workflow_run and workflow_run.gathered_context:
             call_id = workflow_run.gathered_context.get("call_id")
 
-        routed_call_id = call_id
         if not call_id:
             call_id = start_data.get("callId") or start_data.get("callUUID")
 
@@ -375,27 +371,15 @@ class PlivoProvider(TelephonyProvider):
             await websocket.close(code=4400, reason="Missing call ID")
             return
 
-        initial = (workflow_run.initial_context or {}) if workflow_run else {}
-        try:
-            await run_pipeline_telephony(
-                websocket,
-                provider_name=self.PROVIDER_NAME,
-                workflow_id=workflow_id,
-                workflow_run_id=workflow_run_id,
-                organization_id=organization_id,
-                call_id=call_id,
-                transport_kwargs={"stream_id": stream_id, "call_id": call_id},
-            )
-        finally:
-            # Plivo may close an inbound stream without a StopStream callback.
-            # Use the UUID captured at inbound routing, even on disconnect.
-            if initial.get("direction") == "inbound":
-                await notify_managed_call(
-                    self,
-                    organization_id,
-                    routed_call_id or initial.get("call_id"),
-                    workflow_run_id,
-                )
+        await run_pipeline_telephony(
+            websocket,
+            provider_name=self.PROVIDER_NAME,
+            workflow_id=workflow_id,
+            workflow_run_id=workflow_run_id,
+            organization_id=organization_id,
+            call_id=call_id,
+            transport_kwargs={"stream_id": stream_id, "call_id": call_id},
+        )
 
     @classmethod
     def can_handle_webhook(
@@ -666,12 +650,6 @@ class PlivoProvider(TelephonyProvider):
             f"{backend_endpoint}/api/v1/telephony/plivo/transfer-result/{transfer_id}"
         )
 
-        if self.is_managed:
-            # Plivo signs this URL, including the run ID. A conference can
-            # outlive the short-lived Redis context used to bridge the legs.
-            if not workflow_run_id:
-                raise ValueError("Managed Plivo transfers require a workflow run ID")
-            hangup_url += f"?workflow_run_id={workflow_run_id}"
 
         endpoint = f"{self.base_url}/Call/"
         data = {

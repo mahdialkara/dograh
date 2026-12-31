@@ -1,17 +1,15 @@
 import asyncio
 import json
 from types import SimpleNamespace
-from unittest.mock import ANY, AsyncMock, Mock, call, patch
+from unittest.mock import AsyncMock, Mock, patch
 from uuid import uuid4
 
 import httpx
 import pytest
 from fastapi import HTTPException
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage
 
-from api.errors.mps import MPS_UNAVAILABLE_PUBLIC_MESSAGE
 from api.schemas.ai_model_configuration import EffectiveAIModelConfiguration
-from api.services import mps_service_key_client as mps_client_module
 from api.services.configuration.ai_model_configuration import (
     ResolvedAIModelConfiguration,
 )
@@ -19,7 +17,6 @@ from api.services.configuration.registry import (
     ATLASCLOUD_API_BASE_URL,
     HOPPER_API_BASE_URL,
     AtlasCloudLLMService,
-    DograhLLMService,
     GoogleLLMService,
     GoogleVertexLLMConfiguration,
     GroqLLMService,
@@ -288,190 +285,8 @@ def test_multiselect_and_custom_answers():
         validate_answers(questions, {"fields": ["Name"], "skipped": True})
 
 
-@pytest.fixture
-def managed_builder_config(monkeypatch):
-    from api.services.configuration import model_connections
-    from api.services.workflow.builder_runtime import model as adapter
-
-    config = AsyncMock(
-        return_value=SimpleNamespace(
-            effective=EffectiveAIModelConfiguration(
-                llm=DograhLLMService(api_key="org-service-key")
-            ),
-        )
-    )
-    minted = AsyncMock(return_value={"correlation_id": "builder-correlation"})
-    monkeypatch.setattr(
-        model_connections,
-        "get_default_model_configuration",
-        AsyncMock(return_value=SimpleNamespace(uuid="default-configuration")),
-    )
-    monkeypatch.setattr(model_connections, "resolve_model_configuration", config)
-    monkeypatch.setattr(adapter.mps_service_key_client, "create_correlation_id", minted)
-    return config, minted
-
-
-@pytest.mark.asyncio
-async def test_model_adapter_preserves_reasoning_and_provider_tool_metadata(
-    managed_builder_config,
-):
-    raw_call = {
-        "id": "call-1",
-        "type": "function",
-        "function": {"name": "list_node_types", "arguments": "{}"},
-        "provider_specific_fields": {"thought_signature": "provider-signature"},
-    }
-    response = {
-        "choices": [
-            {
-                "message": {
-                    "role": "assistant",
-                    "content": None,
-                    "reasoning_content": "Provider reasoning",
-                    "tool_calls": [raw_call],
-                }
-            }
-        ]
-    }
-    model = BuilderChatModel(organization_id=2, user_id="3")
-    from api.services.workflow.builder_runtime import model as adapter
-
-    complete = AsyncMock(
-        side_effect=[
-            response,
-            {"choices": [{"message": {"content": "Ready"}}]},
-        ]
-    )
-    with patch.object(
-        adapter.mps_service_key_client, "create_agent_builder_completion", complete
-    ):
-        first = await model.ainvoke([HumanMessage(content="Build an agent")])
-        await model.ainvoke(
-            [
-                HumanMessage(content="Build an agent"),
-                first,
-                ToolMessage(content="[]", tool_call_id="call-1"),
-            ]
-        )
-    assert complete.await_count == 2
-    payload = complete.await_args.kwargs
-    assert payload["service_key"] == "org-service-key"
-    assert "model" not in payload
-    assert payload["metadata"]["usage_context"] == "workflow_builder"
-    assert payload["metadata"]["dograh_organization_id"] == "2"
-    assert "correlation_id" not in payload["metadata"]
-    assert "mps_billing_version" not in payload["metadata"]
-    config, minted = managed_builder_config
-    assert config.await_args_list == [call(2, default_row=ANY)] * 2
-    minted.assert_not_awaited()
-    assert "org-service-key" not in model.model_dump_json()
-    assert "org-service-key" not in str(payload["messages"])
-    wire = payload["messages"]
-    assert wire[1]["reasoning_content"] == "Provider reasoning"
-    assert wire[1]["tool_calls"] == [raw_call]
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "llm",
-    [
-        None,
-        DograhLLMService(api_key=""),
-        DograhLLMService(api_key="   "),
-        # Its own API: the builder only calls OpenAI Chat Completions providers.
-        GoogleLLMService(api_key="google-secret"),
-        # A model or key that was never filled in is not a model to run on.
-        OpenAILLMService(api_key=""),
-        OpenAILLMService(api_key="byok-secret", model="   "),
-    ],
-    ids=["missing", "empty", "blank", "google", "keyless", "nameless"],
-)
-async def test_model_adapter_requires_a_model(monkeypatch, managed_builder_config, llm):
-    from api.services.configuration import ai_model_configuration
-
-    monkeypatch.setattr(
-        ai_model_configuration,
-        "get_resolved_ai_model_configuration",
-        AsyncMock(
-            return_value=ResolvedAIModelConfiguration(
-                effective=EffectiveAIModelConfiguration(llm=llm),
-                source="organization_v3",
-            )
-        ),
-    )
-    monkeypatch.setattr(
-        mps_client_module.db_client,
-        "list_provider_connections",
-        AsyncMock(return_value=[]),
-    )
-    # A leftover process-wide key cannot enable an unconfigured organization.
-    monkeypatch.setenv("WORKFLOW_BUILDER_MPS_API_KEY", "unrelated-server-key")
-    model = BuilderChatModel(organization_id=2, user_id="3")
-    with (
-        patch.object(mps_client_module.httpx, "AsyncClient") as client,
-        pytest.raises(HTTPException) as error,
-    ):
-        await model.ainvoke([HumanMessage(content="Hello")])
-    assert error.value.status_code == 400
-    assert "Agent builder runs on Dograh models or a text model of your own" in error.value.detail
-    assert "Models page" in error.value.detail
-    managed_builder_config[1].assert_not_awaited()
-    client.assert_not_called()
-
-
-@pytest.mark.asyncio
-async def test_model_adapter_uses_a_dograh_connection_beside_a_byok_default(
-    monkeypatch,
-):
-    """Connecting a Dograh account never replaces a BYOK default, yet enables the builder."""
-    from api.services.configuration import ai_model_configuration
-    from api.services.workflow.builder_runtime import model as adapter
-
-    monkeypatch.setattr(
-        ai_model_configuration,
-        "get_resolved_ai_model_configuration",
-        AsyncMock(
-            return_value=ResolvedAIModelConfiguration(
-                effective=EffectiveAIModelConfiguration(
-                    llm=OpenAILLMService(api_key="byok-secret")
-                ),
-                source="organization_v3",
-            )
-        ),
-    )
-    monkeypatch.setattr(
-        mps_client_module.db_client,
-        "list_provider_connections",
-        AsyncMock(
-            return_value=[
-                SimpleNamespace(provider="openai", credentials={"api_key": "byok"}),
-                SimpleNamespace(
-                    provider="dograh", credentials={"api_key": "connected-key"}
-                ),
-            ]
-        ),
-    )
-    completion = AsyncMock(
-        return_value={
-            "choices": [
-                {
-                    "message": {"role": "assistant", "content": "Hi"},
-                    "finish_reason": "stop",
-                }
-            ]
-        }
-    )
-    monkeypatch.setattr(
-        adapter.mps_service_key_client, "create_agent_builder_completion", completion
-    )
-    await BuilderChatModel(organization_id=2, user_id="3").ainvoke(
-        [HumanMessage(content="Hello")]
-    )
-    assert completion.await_args.kwargs["service_key"] == "connected-key"
-
-
 def _own_model_config(monkeypatch, llm):
-    """An organisation whose default text model is its own, and no Dograh key."""
+    """An organisation whose default text model is its own."""
     from api.services.configuration import ai_model_configuration
 
     monkeypatch.setattr(
@@ -483,16 +298,13 @@ def _own_model_config(monkeypatch, llm):
                 source="organization_v3",
             )
         ),
-    )
-    monkeypatch.setattr(
-        mps_client_module.db_client,
-        "list_provider_connections",
-        AsyncMock(return_value=[]),
     )
 
 
 def _own_model_transport(monkeypatch, status=200, **response):
-    """Answer the builder's own-model calls; returns the captured requests."""
+    """Answer the builder's model calls; returns the captured requests."""
+    from api.services.workflow.builder_runtime import model as adapter
+
     requests = []
 
     def complete(request):
@@ -505,7 +317,7 @@ def _own_model_transport(monkeypatch, status=200, **response):
 
     client_type = httpx.AsyncClient
     monkeypatch.setattr(
-        mps_client_module.httpx,
+        adapter.httpx,
         "AsyncClient",
         lambda **kwargs: client_type(
             transport=httpx.MockTransport(complete), **kwargs
@@ -515,17 +327,43 @@ def _own_model_transport(monkeypatch, status=200, **response):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "llm",
+    [
+        None,
+        # Its own API: the builder only calls OpenAI Chat Completions providers.
+        GoogleLLMService(api_key="google-secret"),
+        # A model or key that was never filled in is not a model to run on.
+        OpenAILLMService(api_key=""),
+        OpenAILLMService(api_key="byok-secret", model="   "),
+    ],
+    ids=["missing", "google", "keyless", "nameless"],
+)
+async def test_model_adapter_requires_a_model(monkeypatch, llm):
+    from api.services.workflow.builder_runtime import model as adapter
+
+    _own_model_config(monkeypatch, llm)
+    model = BuilderChatModel(organization_id=2, user_id="3")
+    with (
+        patch.object(adapter.httpx, "AsyncClient") as client,
+        pytest.raises(HTTPException) as error,
+    ):
+        await model.ainvoke([HumanMessage(content="Hello")])
+    assert error.value.status_code == 400
+    assert "Agent builder runs on your default text model" in error.value.detail
+    assert "Models page" in error.value.detail
+    # Nothing is sent anywhere when there is no usable model.
+    client.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_model_adapter_runs_on_the_organizations_own_model(monkeypatch):
-    """With no Dograh key, the builder calls the default text model directly."""
+    """The builder calls the default text model directly, on the saved key."""
     from api.services.workflow.builder_runtime import model as adapter
 
     _own_model_config(
         monkeypatch,
         OpenAILLMService(api_key="byok-secret", base_url="http://llm.test/v1/"),
-    )
-    mps_completion = AsyncMock()
-    monkeypatch.setattr(
-        adapter.mps_service_key_client, "create_agent_builder_completion", mps_completion
     )
     requests = _own_model_transport(monkeypatch)
     model = adapter.BuilderChatModel(organization_id=2, user_id="3")
@@ -534,7 +372,6 @@ async def test_model_adapter_runs_on_the_organizations_own_model(monkeypatch):
         [HumanMessage(content="Hello")]
     )
     assert result.content == "Hello"
-    mps_completion.assert_not_awaited()
     assert len(requests) == 1
     request = requests[0]
     assert str(request.url) == "http://llm.test/v1/chat/completions"
@@ -546,7 +383,7 @@ async def test_model_adapter_runs_on_the_organizations_own_model(monkeypatch):
     assert payload["temperature"] == 0.1
     assert payload["tools"][0]["function"]["name"] == "lookup"
     assert payload["tool_choice"] == "auto"
-    # Nothing of Dograh's own protocol is sent to another provider.
+    # A plain provider request: no tracking metadata, no cache markers.
     assert "metadata" not in payload
     assert "cache_control" not in request.content.decode()
     assert "byok-secret" not in model.model_dump_json()
@@ -601,7 +438,7 @@ async def test_own_model_omits_what_it_was_not_asked_for(monkeypatch):
         (504, 504, "openai", "did not respond in time"),
     ],
 )
-async def test_own_model_errors_name_the_provider_not_dograh(
+async def test_own_model_errors_name_the_provider_and_hide_upstream_details(
     monkeypatch, upstream_status, status, provider, message
 ):
     from api.services.workflow.builder_runtime import model as adapter
@@ -619,8 +456,7 @@ async def test_own_model_errors_name_the_provider_not_dograh(
     assert error.value.status_code == status
     assert error.value.error_code == f"{provider}-{upstream_status}"
     assert message in error.value.detail
-    assert "Dograh" not in error.value.detail
-    assert "MPS" not in error.value.detail
+    # The customer sees their own provider's failure, never the upstream body.
     assert "sensitive" not in json.dumps(error.value.event())
     assert log.call_args.args[0].provider == provider
 
@@ -656,169 +492,35 @@ async def test_own_model_target_uses_the_runtime_defaults(service, expected):
     assert plain.base_url == OpenAILLMService.model_fields["base_url"].default
 
 
-@pytest.mark.asyncio
-async def test_status_reports_an_own_model_beside_a_missing_account(monkeypatch):
-    """The builder's gate asks this: no Dograh key, but a model to run on."""
-    from api.services import dograh_account_connect
-
-    _own_model_config(monkeypatch, OpenAILLMService(api_key="byok-secret"))
-    validate = Mock(return_value=True)
-    monkeypatch.setattr(
-        dograh_account_connect.mps_service_key_client,
-        "validate_service_key",
-        validate,
-    )
-    status = await dograh_account_connect.get_dograh_account_status(2)
-    assert status.model_dump() == {"status": "missing", "own_model_available": True}
-    validate.assert_not_called()
-
-    _own_model_config(monkeypatch, GoogleLLMService(api_key="google-secret"))
-    status = await dograh_account_connect.get_dograh_account_status(2)
-    assert status.model_dump() == {"status": "missing", "own_model_available": False}
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "upstream_status,status,error_code,message",
-    [
-        (400, 400, "dograh-400", "rejected"),
-        (401, 401, "dograh-401", "Dograh key"),
-        (403, 403, "dograh-403", "Dograh key"),
-        (402, 402, "dograh-insufficient-credits", "credits"),
-        (429, 429, "dograh-429", "rate limiting"),
-        (500, 503, "dograh-500", MPS_UNAVAILABLE_PUBLIC_MESSAGE),
-        (503, 503, "dograh-503", MPS_UNAVAILABLE_PUBLIC_MESSAGE),
-        (504, 504, "dograh-504", MPS_UNAVAILABLE_PUBLIC_MESSAGE),
-    ],
-)
-async def test_model_adapter_sanitizes_upstream_errors(
-    managed_builder_config, monkeypatch, upstream_status, status, error_code, message
-):
+def _own_model_transport_failure(monkeypatch, exception):
+    """Every model call fails to connect; returns nothing to inspect."""
     from api.services.workflow.builder_runtime import model as adapter
 
-    log = Mock()
-    monkeypatch.setattr(adapter, "log_failure", log)
-    model = BuilderChatModel(organization_id=2, user_id="3")
     client_type = httpx.AsyncClient
-    transport = httpx.MockTransport(
-        lambda request: httpx.Response(
-            upstream_status, json={"detail": "sensitive provider error"}
-        )
-    )
-    with (
-        patch.object(
-            mps_client_module.httpx,
-            "AsyncClient",
-            side_effect=lambda **kwargs: client_type(transport=transport),
-        ),
-        pytest.raises(HTTPException) as error,
-    ):
-        await model.ainvoke([HumanMessage(content="Hello")])
-    assert error.value.status_code == status
-    assert error.value.error_code == error_code
-    assert error.value.upstream_status_code == upstream_status
-    assert message in error.value.detail
-    assert "sensitive" not in json.dumps(error.value.event())
-    log.assert_called_once()
-    assert log.call_args.args[0].code == error_code
-    assert log.call_args.kwargs["organization_id"] == 2
 
+    def fail(request):
+        raise exception("private provider details")
 
-@pytest.mark.asyncio
-@pytest.mark.parametrize("deployment", ["saas", "oss"])
-async def test_builder_reports_mps_credit_denial_as_billing_error(
-    managed_builder_config, monkeypatch, deployment
-):
-    from api.errors.failure import ErrorType
-    from api.services.workflow.builder_runtime import errors
-    from api.services.workflow.builder_runtime import model as adapter
-
-    monkeypatch.setattr(errors, "DEPLOYMENT_MODE", deployment)
-    log = Mock()
-    monkeypatch.setattr(adapter, "log_failure", log)
-    denial = {
-        "detail": {
-            "error": "insufficient_credits",
-            "message": "private provider message",
-            "account_id": "private-account",
-            "remaining_credits": 0,
-        }
-    }
-    completion = Mock(return_value=httpx.Response(403, json=denial))
-    client_type = httpx.AsyncClient
     monkeypatch.setattr(
-        mps_client_module.httpx,
+        adapter.httpx,
         "AsyncClient",
-        lambda **kwargs: client_type(
-            transport=httpx.MockTransport(completion), **kwargs
-        ),
+        lambda **kwargs: client_type(transport=httpx.MockTransport(fail), **kwargs),
     )
-    with pytest.raises(errors.BuilderModelError) as error:
-        await BuilderChatModel(organization_id=2, user_id="3").ainvoke(
-            [HumanMessage(content="Hello")]
-        )
-    completion.assert_called_once()
-    account, action = (
-        ("This workspace", "Add credits on the Billing page to continue.")
-        if deployment == "saas"
-        else (
-            "The Dograh account of the key your models use",
-            "Add credits to that account to continue.",
-        )
-    )
-    assert error.value.event() == {
-        "type": "error",
-        "message": (
-            f"{account} needs more credits to use the workflow builder. {action}"
-        ),
-        "status_code": 402,
-        "upstream_status_code": 403,
-        "error_code": "dograh-insufficient-credits",
-        "retryable": False,
-    }
-    failure = log.call_args.args[0]
-    assert failure.type == ErrorType.QUOTA_ERROR
-    assert failure.code == error.value.error_code
-    assert "private" not in failure.internal_message
-
-
-@pytest.mark.parametrize(
-    "body",
-    [
-        b"not JSON",
-        b'{"detail":"insufficient_credits"}',
-        b'{"detail":{"error":"access_denied","message":"insufficient_credits"}}',
-    ],
-)
-def test_builder_requires_structured_credit_denial(body):
-    from api.services.workflow.builder_runtime.errors import classify_builder_failure
-
-    response = httpx.Response(
-        403, content=body, request=httpx.Request("POST", "https://mps.test")
-    )
-    with pytest.raises(httpx.HTTPStatusError) as error:
-        response.raise_for_status()
-    assert classify_builder_failure(error.value).code == "dograh-403"
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "exception,status,error_code,message",
     [
-        (httpx.ConnectError, 503, "dograh-connection", MPS_UNAVAILABLE_PUBLIC_MESSAGE),
-        (httpx.ReadTimeout, 504, "dograh-timeout", MPS_UNAVAILABLE_PUBLIC_MESSAGE),
+        (httpx.ConnectError, 503, "openai-connection", "unavailable"),
+        (httpx.ReadTimeout, 504, "openai-timeout", "did not respond in time"),
     ],
 )
 async def test_model_adapter_reports_transport_errors(
-    managed_builder_config, monkeypatch, exception, status, error_code, message
+    monkeypatch, exception, status, error_code, message
 ):
-    from api.services.workflow.builder_runtime import model as adapter
-
-    monkeypatch.setattr(
-        adapter.mps_service_key_client,
-        "create_agent_builder_completion",
-        AsyncMock(side_effect=exception("private provider details")),
-    )
+    _own_model_config(monkeypatch, OpenAILLMService(api_key="byok-secret"))
+    _own_model_transport_failure(monkeypatch, exception)
     with pytest.raises(HTTPException) as error:
         await BuilderChatModel(organization_id=2, user_id="3").ainvoke(
             [HumanMessage(content="Hello")]
@@ -833,41 +535,43 @@ async def test_model_adapter_reports_transport_errors(
 
 @pytest.mark.asyncio
 async def test_model_adapter_isolates_org_keys_and_refreshes_configuration(
-    monkeypatch, managed_builder_config
+    monkeypatch,
 ):
-    config, minted = managed_builder_config
+    from api.services.configuration import ai_model_configuration
+
     keys = {2: "org-two-key", 4: "org-four-key"}
 
-    async def lookup(org_id, *, default_row):
+    async def lookup(organization_id):
         await asyncio.sleep(0)
-        assert default_row.uuid == "default-configuration"
         return SimpleNamespace(
             effective=EffectiveAIModelConfiguration(
-                llm=DograhLLMService(api_key=keys[org_id])
-            ),
+                llm=OpenAILLMService(
+                    api_key=keys[organization_id],
+                    base_url=f"http://org-{organization_id}.test/v1/",
+                )
+            )
         )
 
-    config.side_effect = lookup
+    monkeypatch.setattr(
+        ai_model_configuration, "get_resolved_ai_model_configuration", lookup
+    )
     requests = []
 
     def complete(request):
-        import json
-
-        payload = json.loads(request.content)
-        org_id = int(payload["metadata"]["dograh_organization_id"])
+        org_id = int(request.url.host.split(".")[0].removeprefix("org-"))
         assert request.headers["Authorization"] == f"Bearer {keys[org_id]}"
-        assert request.url.path == "/api/v1/agent-builder/chat/completions"
-        assert "correlation_id" not in payload["metadata"]
         requests.append(org_id)
         return httpx.Response(
             200, json={"choices": [{"message": {"content": "Hello"}}]}
         )
 
-    actual_client = httpx.AsyncClient
+    client_type = httpx.AsyncClient
+    from api.services.workflow.builder_runtime import model as adapter
+
     monkeypatch.setattr(
-        mps_client_module.httpx,
+        adapter.httpx,
         "AsyncClient",
-        lambda **kwargs: actual_client(
+        lambda **kwargs: client_type(
             transport=httpx.MockTransport(complete), **kwargs
         ),
     )
@@ -878,10 +582,10 @@ async def test_model_adapter_isolates_org_keys_and_refreshes_configuration(
             [HumanMessage(content="Hello")]
         ),
     )
+    # A key rotated between turns is picked up on the next call.
     keys[2] = "rotated-org-two-key"
     await model.ainvoke([HumanMessage(content="Continue")])
     assert sorted(requests) == [2, 2, 4]
-    minted.assert_not_awaited()
 
 
 @pytest.mark.asyncio

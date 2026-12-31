@@ -46,7 +46,6 @@ from api.services.telephony import ws_auth
 from api.services.telephony.call_transfer_manager import get_call_transfer_manager
 from api.services.telephony.inbound_call import (
     InboundCall,
-    InboundQuotaExceeded,
     admit_inbound_call,
 )
 from api.services.telephony.providers.ari import channel_registry
@@ -1036,7 +1035,7 @@ class ARIConnection:
         except DuplicateInboundCall:
             # A duplicate StasisStart must not tear down the original channel.
             return
-        except (CallConcurrencyLimitError, InboundQuotaExceeded):
+        except CallConcurrencyLimitError:
             await self._delete_channel(channel_id)
         except Exception as e:
             logger.error(

@@ -590,24 +590,12 @@ async def execute_text_chat_pending_turn(
         skip_instance_constraints_for={"trigger"},
     )
 
-    from api.services.managed_model_services import (
-        MPS_CORRELATION_ID_CONTEXT_KEY,
-        ensure_mps_correlation_id,
-    )
-
     base_initial_context = dict(workflow_run.initial_context or {})
-    mps_correlation_id = await ensure_mps_correlation_id(
-        ai_model_config=user_config,
-        workflow_run_id=workflow_run_id,
-        initial_context=base_initial_context,
-    )
 
     initial_context = {
         **base_initial_context,
         "workflow_run_id": workflow_run_id,
     }
-    if mps_correlation_id:
-        initial_context[MPS_CORRELATION_ID_CONTEXT_KEY] = mps_correlation_id
 
     base_checkpoint = _resolve_checkpoint_for_pending_turn(session_data, checkpoint)
 
@@ -654,7 +642,7 @@ async def execute_text_chat_pending_turn(
             )
 
     llm = create_llm_service(
-        user_config, correlation_id=mps_correlation_id, spoken_output=False
+        user_config, spoken_output=False
     )
     inference_llm = llm
     call_dispositions = WorkflowConfigurationDefaults.model_validate(
@@ -662,16 +650,7 @@ async def execute_text_chat_pending_turn(
     ).call_dispositions
     # Transitions extract inside the turn. Final extraction and the disposition
     # are deferred to the completion worker, which builds its own client.
-    variable_extraction_llm = (
-        create_llm_service(
-            user_config,
-            correlation_id=mps_correlation_id,
-            usage_context="variable_extraction",
-        )
-        if workflow_graph.uses_variable_extraction()
-        and user_config.llm.provider == ServiceProviders.DOGRAH.value
-        else llm
-    )
+    variable_extraction_llm = llm
 
     initial_context["runtime_configuration"] = get_llm_runtime_configuration(
         user_config
@@ -713,17 +692,11 @@ async def execute_text_chat_pending_turn(
     embeddings_endpoint = None
     embeddings_api_version = None
     if user_config.embeddings:
-        from api.services.configuration.ai_model_configuration import (
-            apply_managed_embeddings_base_url,
-        )
 
         embeddings_api_key = user_config.embeddings.api_key
         embeddings_model = user_config.embeddings.model
         embeddings_provider = getattr(user_config.embeddings, "provider", None)
-        embeddings_base_url = apply_managed_embeddings_base_url(
-            provider=embeddings_provider,
-            base_url=getattr(user_config.embeddings, "base_url", None),
-        )
+        embeddings_base_url = getattr(user_config.embeddings, "base_url", None)
         embeddings_endpoint = getattr(user_config.embeddings, "endpoint", None)
         embeddings_api_version = getattr(user_config.embeddings, "api_version", None)
 

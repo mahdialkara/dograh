@@ -17,27 +17,36 @@ const provider = { credential_fields: {}, connection_fields: {}, settings_schema
     model: { type: "string", title: "Model", default: "default-model" },
 } } };
 const elevenlabs = { ...provider, title: "ElevenLabs", connection_fields: { region: { type: "string", title: "Region" } } };
+const sarvam = { ...provider, settings_schema: { properties: {
+    model: { type: "string", title: "Sarvam model", default: "default", examples: ["default", "accurate", "fast", "lite", "zen"], option_labels: { default: "default (recommended)" }, allow_custom_input: true },
+    temperature: { type: "number", title: "Temperature", default: 0.1 },
+} } };
 const catalog: ModelConnectionCatalog = { services: {
-    llm: { openai: provider, google: provider, dograh: { ...provider, settings_schema: { properties: {
-        model: { type: "string", title: "LLM model", default: "default", examples: ["default", "accurate", "fast", "lite", "zen"], option_labels: { default: "default (recommended)" }, allow_custom_input: true },
-        temperature: { type: "number", title: "Temperature", default: 0.1 },
-    } } } },
-    stt: { openai: provider, dograh: { ...provider, settings_schema: { properties: {
+    llm: { openai: provider, google: provider, sarvam },
+    stt: { openai: provider, sarvam: { ...provider, settings_schema: { properties: {
         language: { type: "string", title: "Language", default: "multi", examples: ["multi", "en", "en-GB", "es", "ar"] },
         language_hints: { type: "array", title: "Language hints", items: { type: "string" }, examples: ["en", "es", "de"], visible_for_languages: ["multi", "en", "es", "de"] },
     } } } },
-    tts: { openai: provider, elevenlabs, dograh: { ...provider, settings_schema: { properties: { voice: { type: "string", title: "Voice", default: "Alice", voice_catalog: "dialog", allow_custom_input: true }, speed: { type: "number", title: "Speed", default: 1 } } } } },
-    embeddings: { openai: provider, dograh: provider },
+    tts: { openai: provider, elevenlabs, sarvam: { ...provider, settings_schema: { properties: { voice: { type: "string", title: "Voice", default: "Alice", voice_catalog: "dialog", allow_custom_input: true }, speed: { type: "number", title: "Speed", default: 1 } } } } },
+    embeddings: { openai: provider, sarvam: provider },
     realtime: { openai: provider },
 } };
+const byokCatalog: ModelConnectionCatalog = { services: { llm: { openai: provider, google: provider }, stt: { openai: provider }, tts: { openai: provider, elevenlabs }, embeddings: { openai: provider }, realtime: { openai: provider } } };
 const connection = (uuid: string, provider: string): ProviderConnection => ({ uuid, provider, name: uuid, configured_credentials: ["api_key"], connection_settings: {}, is_active: true, revision: 1 });
-const connections = [connection("Dograh primary", "dograh"), connection("Dograh secondary", "dograh"), connection("OpenAI", "openai"), connection("Google", "google"), { ...connection("Archived Dograh", "dograh"), is_active: false }];
+const connections = [connection("OpenAI", "openai"), connection("Google", "google"), connection("Sarvam primary", "sarvam"), { ...connection("Archived Sarvam", "sarvam"), is_active: false }];
+/** Every speech service on one Sarvam account, as a saved configuration would be. */
+const allSarvam: ConfigurationSpec = {
+    version: 3, mode: "pipeline", embeddings: null,
+    llm: { provider_connection_uuid: "Sarvam primary", settings: { model: "zen", temperature: 0.8 } },
+    stt: { provider_connection_uuid: "Sarvam primary", settings: { language: "multi", language_hints: [] } },
+    tts: { provider_connection_uuid: "Sarvam primary", settings: { voice: "Alice", speed: 1 } },
+};
 
-function Editor({ available = connections }: { available?: ProviderConnection[] }) {
+function Editor({ available = connections, initial, catalog: source = catalog }: { available?: ProviderConnection[]; initial?: ConfigurationSpec; catalog?: ModelConnectionCatalog }) {
     const [current, setCurrent] = useState(available);
-    const [configuration, setConfiguration] = useState(() => emptyConfiguration(catalog, available));
-    return <form onSubmit={event => { event.preventDefault(); onSubmit(cleanConfiguration(configuration, catalog, current)); }}>
-        <ConfigurationFields catalog={catalog} connections={current} configuration={configuration} onChange={setConfiguration}
+    const [configuration, setConfiguration] = useState(() => initial ?? emptyConfiguration(source, available));
+    return <form onSubmit={event => { event.preventDefault(); onSubmit(cleanConfiguration(configuration, source, current)); }}>
+        <ConfigurationFields catalog={source} connections={current} configuration={configuration} onChange={setConfiguration}
             onConnectionAdded={connection => setCurrent(previous => [...previous, connection])} llmActions={<button type="button">Configure fallbacks</button>} />
         <button type="submit">Save</button>
     </form>;
@@ -48,12 +57,13 @@ const created = { ...connection("Studio voice", "elevenlabs"), configured_creden
 beforeEach(() => vi.clearAllMocks());
 
 describe("configuration modes", () => {
-    it("offers the three modes as one choice, Dograh selected when an account exists", () => {
+    it("offers Realtime and BYOK, opening on BYOK with one tab per service", () => {
         render(<Editor />);
         expect(screen.getAllByRole("radio").map(item => item.getAttribute("aria-labelledby") && document.getElementById(item.getAttribute("aria-labelledby")!)?.textContent))
-            .toEqual(["Realtime", "Dograh", "BYOK"]);
-        expect(selectedMode()).toBe("Dograh");
-        expect(screen.queryByRole("tab")).toBeNull();
+            .toEqual(["Realtime", "BYOK"]);
+        expect(selectedMode()).toBe("BYOK");
+        expect(screen.getAllByRole("tab").map(item => item.getAttribute("aria-labelledby") && document.getElementById(item.getAttribute("aria-labelledby")!)?.textContent))
+            .toEqual(["LLM", "STT", "TTS", "Embedding"]);
     });
 
     it("fills required BYOK roles when a saved realtime setup has explicit nulls", () => {
@@ -66,40 +76,39 @@ describe("configuration modes", () => {
         expect(onChange.mock.calls[0][0]).not.toHaveProperty("realtime");
     });
 
-    it("uses one Dograh account for all services and preserves settings when changing accounts", () => {
-        const onChange = vi.fn();
-        const configuration: ConfigurationSpec = { ...emptyConfiguration(catalog, connections), llm: { provider_connection_uuid: "Dograh primary", settings: { model: "zen", temperature: 0.8 } }, stt: { provider_connection_uuid: "Dograh primary", settings: { language: "multi", language_hints: ["en", "es"] } } };
-        render(<ConfigurationFields catalog={catalog} connections={connections} configuration={configuration} onChange={onChange} />);
-        expect(selectedMode()).toBe("Dograh");
-        expect(screen.getAllByRole("combobox")).toHaveLength(3);
-        expect(screen.queryByLabelText("Enable embeddings")).toBeNull();
-        for (const label of ["LLM model", "Temperature", "Voice", "Speed", "Language"]) expect(screen.getByLabelText(label)).toBeDefined();
-        expect(screen.getByRole("checkbox", { name: "English" }).getAttribute("aria-checked")).toBe("true");
-        expect(screen.getByRole("checkbox", { name: "Spanish" }).getAttribute("aria-checked")).toBe("true");
-        expect(selectOptions("Dograh account")).toEqual(["Dograh primary", "Dograh secondary", "Add a Dograh account"]);
-        selectOption("Dograh account", "Dograh secondary");
-        const saved = cleanConfiguration(onChange.mock.calls[0][0], catalog, connections);
-        for (const role of ["llm", "stt", "tts", "embeddings"] as const) expect(saved[role]?.provider_connection_uuid).toBe("Dograh secondary");
-        expect(saved.llm.settings.temperature).toBe(0.8);
-        expect(saved.llm.settings.model).toBe("zen");
-        expect(saved.stt?.settings.language_hints).toEqual(["en", "es"]);
-        expect(saved.tts?.settings.voice).toBe("Alice");
+    it("shows every service's saved settings when they share one provider", () => {
+        render(<Editor initial={allSarvam} />);
+        fireEvent.mouseDown(screen.getByRole("tab", { name: "STT" }));
+        expect(screen.getByLabelText("Language")).toBeDefined();
+        expect(screen.getByRole("checkbox", { name: "English" }).getAttribute("aria-checked")).toBe("false");
+        fireEvent.click(screen.getByRole("checkbox", { name: "English" }));
+        fireEvent.mouseDown(screen.getByRole("tab", { name: "TTS" }));
+        for (const label of ["Voice", "Speed"]) expect(screen.getByLabelText(label)).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        const saved = onSubmit.mock.lastCall?.[0];
+        for (const role of ["llm", "stt", "tts"] as const) expect(saved[role].provider_connection_uuid).toBe("Sarvam primary");
+        expect(saved.llm.settings).toEqual({ model: "zen", temperature: 0.8 });
+        expect(saved.stt.settings).toEqual({ language: "multi", language_hints: ["en"] });
+        expect(saved.tts.settings).toEqual({ voice: "Alice", speed: 1 });
     });
 
-    it.each(["fast", "zen"])("saves managed model %s with English and Spanish hints", model => {
-        render(<Editor />);
-        selectOption("LLM model", model);
+    it.each(["fast", "zen"])("saves model %s with English and Spanish hints", model => {
+        render(<Editor initial={allSarvam} />);
+        fireEvent.mouseDown(screen.getByRole("tab", { name: "LLM" }));
+        selectOption("Sarvam model", model);
+        fireEvent.mouseDown(screen.getByRole("tab", { name: "STT" }));
         fireEvent.click(screen.getByRole("checkbox", { name: "English" }));
         fireEvent.click(screen.getByRole("checkbox", { name: "Spanish" }));
         fireEvent.click(screen.getByRole("button", { name: "Save" }));
         expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({
-            llm: expect.objectContaining({ settings: { model, temperature: 0.1 } }),
+            llm: expect.objectContaining({ settings: { model, temperature: 0.8 } }),
             stt: expect.objectContaining({ settings: { language: "multi", language_hints: ["en", "es"] } }),
         }));
     });
 
     it("keeps hints for Flux locales and omits them for other transcriber languages", () => {
-        render(<Editor />);
+        render(<Editor initial={allSarvam} />);
+        fireEvent.mouseDown(screen.getByRole("tab", { name: "STT" }));
         fireEvent.click(screen.getByRole("checkbox", { name: "Spanish" }));
         selectOption("Language", "English (UK)");
         expect(screen.getByRole("checkbox", { name: "Spanish" }).getAttribute("aria-checked")).toBe("true");
@@ -112,9 +121,8 @@ describe("configuration modes", () => {
     });
 
     it("shows one tab per service, naming its provider, with only compatible external connections", () => {
-        render(<Editor />);
-        expect(screen.queryByRole("button", { name: "Configure fallbacks" })).toBeNull();
-        chooseMode("BYOK");
+        render(<Editor catalog={byokCatalog} />);
+        expect(screen.getByRole("button", { name: "Configure fallbacks" })).toBeDefined();
         expect(screen.getAllByRole("tab").map(item => item.getAttribute("aria-labelledby") && document.getElementById(item.getAttribute("aria-labelledby")!)?.textContent))
             .toEqual(["LLM", "STT", "TTS", "Embedding"]);
         expect(screen.getByRole("tab", { name: "LLM" }).getAttribute("aria-selected")).toBe("true");
@@ -133,10 +141,6 @@ describe("configuration modes", () => {
         expect(screen.getAllByRole("tab").map(item => item.textContent)).toEqual(["Realtime openai", "LLM openai", "Embedding openai"]);
         expect(selectOptions(providerSelect("Realtime"))).toEqual(["openai", "Add a provider"]);
         expect(within(servicePanel("LLM")).getByText(/This text LLM handles variable extraction/)).toBeDefined();
-        chooseMode("Dograh");
-        expect(screen.queryByRole("button", { name: "Configure fallbacks" })).toBeNull();
-        expect(screen.queryByLabelText("Enable embeddings")).toBeNull();
-        expect(screen.getByLabelText("Dograh account")).toBeDefined();
     });
 
     it("opens a saved Realtime configuration on its realtime model", () => {
@@ -154,9 +158,8 @@ describe("configuration modes", () => {
         expect(screen.getByRole("tab", { name: "STT" }).textContent).toBe("STT openai");
     });
 
-    it("marks services without a provider when switching a Dograh configuration to BYOK", () => {
-        render(<Editor available={connections.filter(item => item.provider === "dograh")} />);
-        chooseMode("BYOK");
+    it("marks services without a provider when no account offers one", () => {
+        render(<Editor available={[]} />);
         expect(selectedMode()).toBe("BYOK");
         for (const role of ["LLM", "STT", "TTS"]) {
             expect(screen.getByRole("tab", { name: role }).textContent).toBe(`${role} Choose a provider`);
@@ -167,16 +170,6 @@ describe("configuration modes", () => {
             expect(options).toHaveLength(1);
             expect(options[0]).toMatch(/^Add a provider/);
         }
-        chooseMode("Dograh");
-        expect(selectedMode()).toBe("Dograh");
-    });
-
-    it("requires a Dograh account before saving Dograh mode when none exists", () => {
-        render(<Editor available={connections.filter(item => item.provider !== "dograh")} />);
-        chooseMode("Dograh");
-        expect(selectedMode()).toBe("Dograh");
-        expect(screen.getByLabelText("Dograh account").getAttribute("aria-required")).toBe("true");
-        expect(screen.getByLabelText("Dograh account").textContent).toBe("Choose an account");
         fireEvent.click(screen.getByRole("button", { name: "Save" }));
         expect(onSubmit).not.toHaveBeenCalled();
     });
@@ -194,8 +187,7 @@ describe("configuration modes", () => {
 describe("adding a provider", () => {
     it("connects a provider from a service's list and chooses it there, without submitting the configuration", async () => {
         vi.mocked(createProviderConnection).mockResolvedValue({ data: created } as never);
-        render(<Editor />);
-        chooseMode("BYOK");
+        render(<Editor catalog={byokCatalog} />);
         selectOption(providerSelect("TTS"), /Add a provider/);
         const dialog = screen.getByRole("dialog", { name: "Add a TTS provider" });
         // Only TTS providers, the ones not connected yet first.
@@ -239,15 +231,14 @@ describe("compact density", () => {
     });
     it("shows only the quick fields and leaves out embeddings", () => {
         render(<CompactEditor />);
-        expect(selectedMode()).toBe("Dograh");
-        expect(screen.getByLabelText("Voice")).toBeDefined();
-        expect(screen.getByLabelText("LLM model")).toBeDefined();
-        expect(screen.queryByLabelText("Speed")).toBeNull();
-        expect(screen.queryByLabelText("Temperature")).toBeNull();
-        chooseMode("BYOK");
+        expect(selectedMode()).toBe("BYOK");
         expect(screen.getAllByRole("tab").map(item => item.textContent)).toEqual(["LLM openai", "STT openai", "TTS openai"]);
         expect(screen.queryByLabelText("Enable embeddings")).toBeNull();
-        expect(selectOptions(providerSelect("LLM"))).toEqual(["openai", "google", "Add a provider"]);
+        expect(selectOptions(providerSelect("LLM"))).toEqual(["openai", "google", "sarvam Sarvam primary", "Add a provider"]);
         expect(within(servicePanel("LLM")).getByLabelText("Model")).toBeDefined();
+        fireEvent.mouseDown(screen.getByRole("tab", { name: "TTS" }));
+        selectOption(providerSelect("TTS"), /sarvam/);
+        expect(screen.getByLabelText("Voice")).toBeDefined();
+        expect(screen.queryByLabelText("Speed")).toBeNull();
     });
 });

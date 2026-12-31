@@ -9,7 +9,6 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
-  ShoppingCart,
   Star,
   Trash2,
 } from "lucide-react";
@@ -32,10 +31,8 @@ import type {
   TelephonyConfigurationDetail,
 } from "@/client/types.gen";
 import { PageShell } from "@/components/layout/PageShell";
-import { BuyPhoneNumberDialog, reconcilePendingPurchase } from "@/components/telephony/BuyPhoneNumberDialog";
 import { ConfigFormDialog } from "@/components/telephony/ConfigFormDialog";
 import { PhoneNumberDialog } from "@/components/telephony/PhoneNumberDialog";
-import { rentalLabel, rentalOf } from "@/components/telephony/rentedPhoneNumber";
 import { SetupChecklistCard } from "@/components/telephony/SetupChecklistCard";
 import { SipConnectivityCard } from "@/components/telephony/SipConnectivityCard";
 import { TrunkCard } from "@/components/telephony/TrunkCard";
@@ -110,15 +107,11 @@ export default function TelephonyConfigurationDetailPage() {
       : "";
   const providerWebhookUrl = `${webhookBaseUrl}/api/v1/telephony/${config?.provider}/webhook`;
   const [phoneNumbers, setPhoneNumbers] = useState<PhoneNumberResponse[]>([]);
-  const phoneRows = phoneNumbers.map((number) => ({ number, rental: rentalOf(number) }));
-  const reservation = phoneRows.find(({ rental }) => rental?.idempotency_key)?.number;
-  const canBuyOrRetry = canManage && Boolean(config?.can_buy_phone_numbers || reservation);
   const [loading, setLoading] = useState(true);
   const [syncingNumbers, setSyncingNumbers] = useState(false);
   const [editConfigOpen, setEditConfigOpen] = useState(false);
 
   const [phoneDialogOpen, setPhoneDialogOpen] = useState(false);
-  const [buyDialogOpen, setBuyDialogOpen] = useState(false);
   const [phoneEditTarget, setPhoneEditTarget] = useState<PhoneNumberResponse | null>(
     null,
   );
@@ -142,7 +135,6 @@ export default function TelephonyConfigurationDetailPage() {
     setLoading(true);
     try {
       const token = await getAccessToken();
-      const requestedAt = Date.now();
       const [cfgRes, numbersRes] = await Promise.all([
         getTelephonyConfigurationByIdApiV1OrganizationsTelephonyConfigsConfigIdGet({
           headers: { Authorization: `Bearer ${token}` },
@@ -157,9 +149,6 @@ export default function TelephonyConfigurationDetailPage() {
       if (cfgRes.error) throw new Error(detailFromError(cfgRes.error));
       if (numbersRes.error) throw new Error(detailFromError(numbersRes.error));
 
-      if (Array.isArray(numbersRes.data?.phone_numbers)) {
-        reconcilePendingPurchase(configId, numbersRes.data.phone_numbers, requestedAt);
-      }
       setConfig(cfgRes.data ?? null);
       setPhoneNumbers(numbersRes.data?.phone_numbers ?? []);
     } catch (err) {
@@ -286,7 +275,7 @@ export default function TelephonyConfigurationDetailPage() {
       );
       if (res.error) throw new Error(detailFromError(res.error));
       toast.success(
-        rentalOf(phoneDeleteTarget) ? "Phone number released" : "Phone number deleted",
+        "Phone number deleted",
       );
       setPhoneDeleteTarget(null);
       fetchAll();
@@ -370,11 +359,9 @@ export default function TelephonyConfigurationDetailPage() {
                   <Star className="h-4 w-4 mr-2" /> Set as default
                 </Button>
               )}
-              {!config.can_buy_phone_numbers && (
-                <Button variant="outline" size="sm" onClick={() => setEditConfigOpen(true)}>
-                  <Pencil className="h-4 w-4 mr-2" /> Edit credentials
-                </Button>
-              )}
+              <Button variant="outline" size="sm" onClick={() => setEditConfigOpen(true)}>
+                <Pencil className="h-4 w-4 mr-2" /> Edit credentials
+              </Button>
             </div>
           )}
         </CardHeader>
@@ -577,24 +564,14 @@ export default function TelephonyConfigurationDetailPage() {
                   Refresh numbers
                 </Button>
               )}
-              {canBuyOrRetry ? (
-                <Button size="sm" onClick={() => setBuyDialogOpen(true)}>
-                  <ShoppingCart className="h-4 w-4 mr-2" /> {reservation ? "Retry purchase" : "Buy number"}
-                </Button>
-              ) : (
-                <Button size="sm" onClick={() => openPhoneDialog(null)}>
-                  <Plus className="h-4 w-4 mr-2" /> Add phone number
-                </Button>
-              )}
+              <Button size="sm" onClick={() => openPhoneDialog(null)}>
+                <Plus className="h-4 w-4 mr-2" /> Add phone number
+              </Button>
             </div>
           )}
         </CardHeader>
         <CardContent>
-          {phoneNumbers.length === 0 && canManage && config.can_buy_phone_numbers ? (
-            <p className="text-sm text-muted-foreground">
-              No phone numbers yet. Phone number rentals are coming soon.
-            </p>
-          ) : phoneNumbers.length === 0 ? (
+          {phoneNumbers.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               No phone numbers yet.{" "}
               {!canManage
@@ -625,7 +602,7 @@ export default function TelephonyConfigurationDetailPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {phoneRows.map(({ number: n, rental }) => (
+                {phoneNumbers.map((n) => (
                   <TableRow key={n.id}>
                     <TableCell className="font-mono">{n.address}</TableCell>
                     <TableCell>
@@ -661,9 +638,6 @@ export default function TelephonyConfigurationDetailPage() {
                           <Badge className="gap-1">
                             <Star className="h-3 w-3 fill-current" /> Default caller
                           </Badge>
-                        )}
-                        {rental && (
-                          <Badge variant="outline">{rentalLabel(rental)}</Badge>
                         )}
                       </div>
                     </TableCell>
@@ -736,9 +710,8 @@ export default function TelephonyConfigurationDetailPage() {
                             variant="ghost"
                             size="sm"
                             onClick={() => setPhoneDeleteTarget(n)}
-                            title={rental ? "Release" : "Delete"}
-                            aria-label={rental ? "Release" : "Delete"}
-                            disabled={Boolean(rental?.idempotency_key)}
+                            title="Delete"
+                            aria-label="Delete"
                           >
                             <Trash2 className="h-4 w-4 text-destructive" />
                           </Button>
@@ -771,31 +744,6 @@ export default function TelephonyConfigurationDetailPage() {
         onSaved={fetchAll}
       />
 
-      {canBuyOrRetry && reservation ? (
-        <BuyPhoneNumberDialog
-          open={buyDialogOpen}
-          onOpenChange={setBuyDialogOpen}
-          reservation={reservation}
-          retryOnly
-          configId={configId}
-          onRefresh={fetchAll}
-        />
-      ) : (
-        <AlertDialog open={canBuyOrRetry && buyDialogOpen} onOpenChange={setBuyDialogOpen}>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Buy a phone number</AlertDialogTitle>
-              <AlertDialogDescription>
-                Phone number rentals are coming soon.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogAction>Got it</AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-      )}
-
       <AlertDialog
         open={canManage && !!phoneDeleteTarget}
         onOpenChange={(o) => !o && setPhoneDeleteTarget(null)}
@@ -803,22 +751,16 @@ export default function TelephonyConfigurationDetailPage() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {phoneDeleteTarget && rentalOf(phoneDeleteTarget)
-                ? "Release phone number?"
-                : "Delete phone number?"}
+              Delete phone number?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {phoneDeleteTarget && rentalOf(phoneDeleteTarget)
-                ? `${phoneDeleteTarget.address} goes back to the carrier and can't be recovered. You stop paying for it, but this month isn't refunded.`
-                : `${phoneDeleteTarget?.address} will no longer accept inbound calls or be available as a caller ID for this configuration.`}
+              {`${phoneDeleteTarget?.address} will no longer accept inbound calls or be available as a caller ID for this configuration.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={onConfirmDeletePhone}>
-              {phoneDeleteTarget && rentalOf(phoneDeleteTarget)
-                ? "Release number"
-                : "Delete"}
+              Delete
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

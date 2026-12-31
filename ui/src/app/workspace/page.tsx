@@ -1,6 +1,6 @@
 "use client";
 
-import { Trash2, UserPlus } from "lucide-react";
+import { KeyRound, Trash2, UserPlus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -26,6 +26,14 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -37,7 +45,14 @@ import {
     TableRow,
 } from "@/components/ui/table";
 import { useAccess } from "@/context/AccessContext";
-import { changeMemberRole, CreateWorkspaceDialog, EnterpriseNotice, InvitationsSection, MemberRoleSelect } from "@/ee";
+import {
+    changeMemberRole,
+    CreateWorkspaceDialog,
+    generatePassword,
+    InvitationsSection,
+    MemberRoleSelect,
+    resetMemberPassword,
+} from "@/ee";
 import { Feature, Perm, roleLabel } from "@/lib/access/permissions";
 import { detailFromError } from "@/lib/apiError";
 import { useAuth } from "@/lib/auth";
@@ -62,6 +77,10 @@ export default function WorkspacePage() {
     const [pending, setPending] = useState<PendingAction | null>(null);
     // Kept apart from `pending` so the dialog's text holds while it animates out.
     const [confirmOpen, setConfirmOpen] = useState(false);
+    // Setting a member's password: who for, the new value, and whether it is saving.
+    const [resetTarget, setResetTarget] = useState<MemberResponse | null>(null);
+    const [resetPassword, setResetPassword] = useState("");
+    const [resetting, setResetting] = useState(false);
     const hasFetched = useRef(false);
 
     const workspace = access?.workspace ?? null;
@@ -132,6 +151,24 @@ export default function WorkspacePage() {
         if (member.is_you) await refresh();
     };
 
+    const openReset = (member: MemberResponse) => {
+        setResetPassword(generatePassword());
+        setResetTarget(member);
+    };
+
+    const confirmReset = async () => {
+        if (!resetTarget) return;
+        setResetting(true);
+        const res = await resetMemberPassword(resetTarget.user_id, resetPassword).catch(() => null);
+        setResetting(false);
+        if (!res || res.error) {
+            toast.error(detailFromError(res?.error, "Could not set the password"));
+            return;
+        }
+        toast.success(`Password updated for ${resetTarget.email ?? "this member"}. Share it with them.`);
+        setResetTarget(null);
+    };
+
     const confirmPending = async () => {
         const action = pending;
         setConfirmOpen(false);
@@ -174,7 +211,7 @@ export default function WorkspacePage() {
             <PageLayout title="Workspace" width="narrow">
                 <PageSection title="No workspace">
                     <p className="text-sm text-muted-foreground">
-                        Select a workspace from the sidebar, or ask a workspace admin for an invitation.
+                        Select a workspace from the sidebar, or ask a workspace admin to add your account.
                     </p>
                     {canAddWorkspace && (
                         <>
@@ -193,7 +230,7 @@ export default function WorkspacePage() {
             description="The people in this workspace and what each of them can do."
             actions={canManageMembers && invitationsEnabled && (
                 <Button asChild>
-                    <a href="#invitations"><UserPlus aria-hidden />Invite members</a>
+                    <a href="#add-member"><UserPlus aria-hidden />Add members</a>
                 </Button>
             )}
         >
@@ -230,32 +267,24 @@ export default function WorkspacePage() {
             </PageSection>
 
             {canManageMembers && (
-                <div id="invitations" tabIndex={-1} className="scroll-mt-24 rounded-xl focus-visible:ring-2 focus-visible:ring-ring">
-                    {invitationsEnabled || access.deployment_mode === "oss" ? (
-                        <InvitationsSection roles={roles} />
+                <div id="add-member" tabIndex={-1} className="scroll-mt-24 rounded-xl focus-visible:ring-2 focus-visible:ring-ring">
+                    {invitationsEnabled ? (
+                        <InvitationsSection roles={roles} onAdded={loadMembers} />
                     ) : (
-                        <PageSection title="Invitations">
-                            <p className="text-sm text-muted-foreground">Invitations are unavailable on this deployment. Contact your administrator.</p>
+                        <PageSection title="Add members">
+                            <p className="text-sm text-muted-foreground">Adding members is unavailable on this deployment. Contact your administrator.</p>
                         </PageSection>
                     )}
                 </div>
             )}
 
-            {(canAddWorkspace || access.deployment_mode === "oss") && (
+            {canAddWorkspace && (
                 <PageSection
                     title="Multiple workspaces"
                     description="Keep agents, call history and members separate for each team or client. Switch between your workspaces from the sidebar."
                 >
-                    {!canAddWorkspace ? (
-                        <EnterpriseNotice>
-                            Creating additional workspaces is included in the AfriVoiceAgents Enterprise plan.
-                        </EnterpriseNotice>
-                    ) : (
-                        <>
-                            <Button onClick={() => setCreateOpen(true)}>Add another workspace</Button>
-                            <CreateWorkspaceDialog open={createOpen} onOpenChange={setCreateOpen} />
-                        </>
-                    )}
+                    <Button onClick={() => setCreateOpen(true)}>Add another workspace</Button>
+                    <CreateWorkspaceDialog open={createOpen} onOpenChange={setCreateOpen} />
                 </PageSection>
             )}
 
@@ -265,12 +294,6 @@ export default function WorkspacePage() {
                     description={members && `${members.length} ${members.length === 1 ? "person has" : "people have"} access to this workspace.`}
                 >
                     {loadError && <p role="alert" className="text-sm text-destructive">{loadError}</p>}
-                    {canManageMembers && !hasFeature(Feature.ROLE_ASSIGNMENT) && members && members.length > 1 && (
-                        <EnterpriseNotice>
-                            Changing a member&apos;s role is part of AfriVoiceAgents Enterprise. The roles below
-                            stay in effect.
-                        </EnterpriseNotice>
-                    )}
                     <Table>
                         <TableHeader>
                             <TableRow>
@@ -298,7 +321,7 @@ export default function WorkspacePage() {
                                         {member.is_you && <Badge variant="outline" className="ml-2">You</Badge>}
                                     </TableCell>
                                     <TableCell>
-                                        {canAssignRoles && roles && roles.length > 0 && manageable ? (
+                                        {canAssignRoles && roles && roles.length > 0 ? (
                                             <MemberRoleSelect
                                                 value={member.role}
                                                 roles={roles}
@@ -316,14 +339,25 @@ export default function WorkspacePage() {
                                     {canManageMembers && (
                                         <TableCell>
                                             {!member.is_you && manageable && (
-                                                <Button
-                                                    variant="ghost"
-                                                    size="icon"
-                                                    onClick={() => { setPending({ kind: "remove", member }); setConfirmOpen(true); }}
-                                                    aria-label={`Remove ${member.email ?? member.display_name ?? "member"}`}
-                                                >
-                                                    <Trash2 className="size-4" />
-                                                </Button>
+                                                <div className="flex justify-end gap-1">
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        onClick={() => openReset(member)}
+                                                        aria-label={`Set password for ${member.email ?? member.display_name ?? "member"}`}
+                                                        title="Set password"
+                                                    >
+                                                        <KeyRound className="size-4" />
+                                                    </Button>
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        onClick={() => { setPending({ kind: "remove", member }); setConfirmOpen(true); }}
+                                                        aria-label={`Remove ${member.email ?? member.display_name ?? "member"}`}
+                                                    >
+                                                        <Trash2 className="size-4" />
+                                                    </Button>
+                                                </div>
                                             )}
                                         </TableCell>
                                     )}
@@ -349,7 +383,7 @@ export default function WorkspacePage() {
                         </AlertDialogTitle>
                         <AlertDialogDescription>
                             {pending?.kind === "leave"
-                                ? "You will lose access to its agents, calls and settings until someone invites you again."
+                                ? "You will lose access to its agents, calls and settings until an admin adds you again."
                                 : "They lose access to this workspace immediately, and API keys they created here stop working."}
                         </AlertDialogDescription>
                     </AlertDialogHeader>
@@ -361,6 +395,39 @@ export default function WorkspacePage() {
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
+
+            <Dialog open={resetTarget !== null} onOpenChange={(open) => { if (!open) setResetTarget(null); }}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Set a password</DialogTitle>
+                        <DialogDescription>
+                            For {resetTarget?.email ?? "this member"}. It replaces their current password and signs them out everywhere.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-2">
+                        <Label htmlFor="reset-password">New password</Label>
+                        <div className="flex gap-2">
+                            <Input
+                                id="reset-password"
+                                type="text"
+                                value={resetPassword}
+                                onChange={(e) => setResetPassword(e.target.value)}
+                                autoComplete="new-password"
+                                minLength={8}
+                                required
+                            />
+                            <Button type="button" variant="outline" onClick={() => setResetPassword(generatePassword())}>Generate</Button>
+                        </div>
+                        <p className="text-xs text-muted-foreground">Share it with them through a channel other than this app.</p>
+                    </div>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setResetTarget(null)}>Cancel</Button>
+                        <Button onClick={confirmReset} disabled={resetting || resetPassword.length < 8}>
+                            {resetting ? "Setting…" : "Set password"}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </PageLayout>
     );
 }

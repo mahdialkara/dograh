@@ -9,7 +9,6 @@ from api.db import db_client
 from api.db.models import EmbedSessionModel, EmbedTokenModel
 from api.services.authz.context import ensure_creator_permission
 from api.services.authz.permissions import Perm
-from api.services.quota_service import QuotaCheckResult, authorize_workflow_run_start
 
 
 class EmbedSessionValidationError(Exception):
@@ -130,17 +129,4 @@ async def resolve_embed_session(
 async def require_embed_creator(embed_token: EmbedTokenModel) -> None:
     await ensure_creator_permission(
         embed_token.created_by, embed_token.organization_id, Perm.CALLS_CREATE
-    )
-
-
-async def authorize_embed_workflow_run_start(
-    *, embed_token: EmbedTokenModel, workflow_run_id: int
-) -> QuotaCheckResult:
-    """Authorize an embed run using the token creator as the scoped actor."""
-    actor_user = await db_client.get_user_by_id(embed_token.created_by)
-    return await authorize_workflow_run_start(
-        workflow_id=embed_token.workflow_id,
-        organization_id=embed_token.organization_id,
-        workflow_run_id=workflow_run_id,
-        actor_user=actor_user,
     )

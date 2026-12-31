@@ -20,7 +20,6 @@ import type {
     PhoneNumberResponse,
     TelephonyConfigurationListItem,
 } from '@/client/types.gen';
-import { useModelSetup } from '@/components/onboarding/useModelSetup';
 import { Button } from "@/components/ui/button";
 import {
     Dialog,
@@ -69,7 +68,6 @@ export const PhoneCallDialog = ({
 }: PhoneCallDialogProps) => {
     const router = useRouter();
     const { refreshConfig } = useUserConfig();
-    const { checking: checkingModelSetup, ensureSetup, setupModal } = useModelSetup('call', open);
     const [preferences, setPreferences] = useState<OrganizationPreferences>({});
     const [phoneNumber, setPhoneNumber] = useState("");
     const [callLoading, setCallLoading] = useState(false);
@@ -282,7 +280,7 @@ export const PhoneCallDialog = ({
     };
 
     const handleStartCall = async () => {
-        if (!user || callLoading || !await ensureSetup()) return;
+        if (!user || callLoading) return;
         setCallLoading(true);
         setCallError(null);
         setCallSuccessMsg(null);
@@ -565,7 +563,7 @@ export const PhoneCallDialog = ({
                     {!callSuccessMsg ? (
                         <Button
                             onClick={handleStartCall}
-                            disabled={callLoading || checkingModelSetup || !phoneNumber || selectedConfigBlocked}
+                            disabled={callLoading || !phoneNumber || selectedConfigBlocked}
                         >
                             {callLoading ? "Calling..." : "Start Call"}
                         </Button>
@@ -598,7 +596,6 @@ export const PhoneCallDialog = ({
                     }
                 </DialogContent>
             </Dialog>
-            {setupModal}
         </>
     );
 };

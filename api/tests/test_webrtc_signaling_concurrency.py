@@ -36,12 +36,6 @@ async def test_public_embed_offer_rejects_when_org_concurrency_limit_reached():
 
     with (
         patch("api.routes.webrtc_signaling.db_client") as mock_db,
-        patch(
-            "api.routes.webrtc_signaling.authorize_workflow_run_start",
-            new=AsyncMock(
-                return_value=SimpleNamespace(has_quota=True, error_message="")
-            ),
-        ),
         patch("api.routes.webrtc_signaling.call_concurrency") as mock_concurrency,
     ):
         mock_db.get_workflow_organization_id = AsyncMock(return_value=11)
@@ -96,12 +90,6 @@ async def test_public_embed_renegotiation_does_not_acquire_another_slot():
 
     with (
         patch("api.routes.webrtc_signaling.db_client") as mock_db,
-        patch(
-            "api.routes.webrtc_signaling.authorize_workflow_run_start",
-            new=AsyncMock(
-                return_value=SimpleNamespace(has_quota=True, error_message="")
-            ),
-        ),
         patch("api.routes.webrtc_signaling.call_concurrency") as mock_concurrency,
     ):
         mock_db.get_workflow_organization_id = AsyncMock(return_value=11)

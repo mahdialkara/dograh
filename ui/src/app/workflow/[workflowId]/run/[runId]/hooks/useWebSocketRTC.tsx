@@ -33,13 +33,6 @@ interface CleanupConnectionOptions {
     delayPeerClose?: boolean;
 }
 
-const HANDLED_SERVICE_ERROR_TYPES = new Set([
-    'quota_exceeded',
-    'insufficient_credits',
-    'invalid_service_key',
-    'service_key_org_mismatch',
-    'quota_check_failed',
-]);
 
 // Errors meaning this run can never be called again. Retrying reaches the same
 // refusal, so the session is closed out as completed and the caller is left to
@@ -389,19 +382,7 @@ export const useWebSocketRTC = ({ workflowId, workflowRunId, getAccessToken, ini
                             break;
 
                         case 'error':
-                            // Check if this is a quota/service key error
-                            if (HANDLED_SERVICE_ERROR_TYPES.has(message.payload?.error_type)) {
-                                // Log as info since it's a handled business logic case
-                                logger.info('Quota/service key error, showing user dialog:', message.payload.message);
-
-                                // Set error state for display
-                                setApiKeyErrorCode(message.payload.error_type);
-                                setApiKeyError(message.payload.message || 'Service quota exceeded');
-                                setApiKeyModalOpen(true);
-
-                                // Stop the connection and surface the handled service error.
-                                cleanupConnection({ graceful: false, status: 'failed' });
-                            } else if (SPENT_RUN_ERROR_TYPES.has(message.payload?.error_type)) {
+                            if (SPENT_RUN_ERROR_TYPES.has(message.payload?.error_type)) {
                                 logger.info('Run is no longer callable:', message.payload.message);
                                 setPermissionError(
                                     message.payload?.message || 'This test run has already finished.'
@@ -737,8 +718,8 @@ export const useWebSocketRTC = ({ workflowId, workflowRunId, getAccessToken, ini
                 );
 
                 if (isServiceUnavailable) {
-                    // MPS is a Dograh-owned dependency. Do not tell the customer
-                    // to change credentials when Dograh could not validate them.
+                    // The server could not check the configuration; do not tell
+                    // the user to change credentials.
                     setApiKeyModalOpen(false);
                     setApiKeyError(null);
                     setApiKeyErrorCode(null);

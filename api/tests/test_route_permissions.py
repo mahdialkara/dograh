@@ -31,9 +31,6 @@ AUTH_DEPENDENCIES = {
     auth.get_user_with_selected_organization,
     auth.get_user_ws,
     auth.get_superuser,
-    auth.get_service_key_user,
-    auth.get_verified_stack_user,
-    auth.get_verified_stack_identity,
 }
 
 # Signed-in, but about the user rather than a workspace.

@@ -6,7 +6,6 @@ from api.db.models import WorkflowRunModel
 from api.services.configuration.run_model_configuration import (
     get_effective_ai_model_configuration_for_run,
 )
-from api.services.managed_model_services import get_mps_correlation_id
 from api.services.pipecat.service_factory import (
     create_llm_service_from_provider,
     create_llm_service_with_model_override,
@@ -25,10 +24,6 @@ async def create_qa_llm_service(
     create the service from those explicit settings. Otherwise, resolve the
     workflow/org configuration and delegate service creation to the central factory.
     """
-    correlation_id = get_mps_correlation_id(
-        getattr(workflow_run, "initial_context", None)
-    )
-
     if not qa_data.qa_use_workflow_llm:
         provider = qa_data.qa_provider or "openai"
         model = qa_data.qa_model or "default"
@@ -45,7 +40,6 @@ async def create_qa_llm_service(
             provider,
             model,
             api_key,
-            correlation_id=correlation_id,
             usage_context=QA_USAGE_CONTEXT,
             **kwargs,
         )
@@ -74,7 +68,6 @@ async def create_qa_llm_service(
     llm = create_llm_service_with_model_override(
         user_configuration,
         model_override,
-        correlation_id=correlation_id,
         usage_context=QA_USAGE_CONTEXT,
     )
     return llm, model
